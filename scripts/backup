@@ -1,0 +1,67 @@
+#!/usr/bin/env python3
+"""Consistent registry snapshot + immutable object superset; local dedicated DB only."""
+import hashlib,json,os,shutil,subprocess,sys,tempfile,time
+from pathlib import Path
+from urllib.parse import urlsplit,parse_qs,urlunsplit
+ROOT=Path(__file__).resolve().parent.parent
+BINARY=ROOT/'target/debug/kerrco'
+def run(*args,**kw):return subprocess.run([str(a) for a in args],check=True,**kw)
+def digest(p):
+    h=hashlib.sha256()
+    with p.open('rb') as f:
+        for b in iter(lambda:f.read(1024*1024),b''):h.update(b)
+    return h.hexdigest()
+def main():
+    if len(sys.argv)!=4 or sys.argv[1] not in ['create','restore-check']:raise SystemExit('Usage: scripts/backup {create|restore-check} STATE-DIR BACKUP-DIR')
+    mode,state,dest=sys.argv[1],Path(sys.argv[2]).resolve(),Path(sys.argv[3]).resolve()
+    url=os.environ['KERRCO_DATABASE_URL'];parts=urlsplit(url);name=parts.path.strip('/')
+    socket=parse_qs(parts.query).get('host',[''])[0]
+    if not name.startswith('kerrco_quant_') or not socket.startswith(str(ROOT/'.runtime')+'/') or parts.hostname!='localhost':raise SystemExit('Only private project-local kerrco_quant_ databases may be backed up/restored')
+    actual=subprocess.check_output(['psql',url,'-XAtqc','SELECT current_database()'],text=True).strip()
+    if actual!=name:raise SystemExit('Database identity mismatch')
+    if mode=='create':
+        if dest.exists() or dest==state or state in dest.parents:raise SystemExit('Choose a new backup path outside the state tree')
+        dest.parent.mkdir(parents=True,exist_ok=True)
+        stage=Path(tempfile.mkdtemp(prefix='.kerrco-backup-',dir=dest.parent));os.chmod(stage,0o700)
+        try:
+            # Dump first. Every DB reference is published before its committing transaction.
+            # Objects never change or disappear; later artifact copy may include safe orphans.
+            run('pg_dump',url,'--format=custom','--no-owner','--no-acl','--file',stage/'registry.dump')
+            run(BINARY,'--state-dir',state,'backup',stage/'artifacts')
+            receipt={'schema':'kerrco-backup/1','database':name,'created_at':int(time.time()),'registry_sha256':digest(stage/'registry.dump'),'artifact_manifest_sha256':digest(stage/'artifacts/BACKUP.json'),'consistency':'registry snapshot plus append-only artifact superset','live_enabled':False}
+            (stage/'PACKAGE.json').write_text(json.dumps(receipt,sort_keys=True,indent=2)+'\n')
+            for p in stage.rglob('*'):
+                if p.is_file():
+                    with p.open('rb') as f:os.fsync(f.fileno())
+            os.rename(stage,dest)
+            fd=os.open(dest.parent,os.O_DIRECTORY);os.fsync(fd);os.close(fd)
+            print(json.dumps({'backup':str(dest),'verified':False,'restore_proof':'not_yet_run'}))
+        except BaseException:
+            print(f'Incomplete backup retained at {stage}',file=sys.stderr);raise
+    else:
+        receipt=json.loads((dest/'PACKAGE.json').read_text())
+        if receipt['schema']!='kerrco-backup/1' or digest(dest/'registry.dump')!=receipt['registry_sha256'] or digest(dest/'artifacts/BACKUP.json')!=receipt['artifact_manifest_sha256']:raise SystemExit('Backup package checksum mismatch')
+        run(BINARY,'verify-backup',dest/'artifacts')
+        db='kerrco_quant_restore_'+str(os.getpid())+'_'+str(time.time_ns())
+        restore_url=urlunsplit(parts._replace(path='/'+db))
+        run('createdb','-h',socket,'-U',parts.username or 'kerrco_admin',db)
+        try:
+            run('pg_restore','--no-owner','--no-acl','--exit-on-error','--dbname',restore_url,dest/'registry.dump')
+            restored=Path(tempfile.mkdtemp(prefix='restore-proof-',dir=ROOT/'.runtime'))
+            shutil.copytree(dest/'artifacts',restored/'state')
+            env={**os.environ,'KERRCO_DATABASE_URL':restore_url}
+            run(BINARY,'--state-dir',restored/'state','status',env=env,stdout=subprocess.DEVNULL)
+            datasets=subprocess.check_output(['psql',restore_url,'-XAtqc','SELECT id FROM quant.datasets ORDER BY id'],text=True).splitlines()
+            for dataset in datasets:
+                manifest=restored/'state/datasets'/f'{dataset}.json'
+                if not manifest.exists():raise AssertionError('Restored registered dataset manifest missing')
+                run(BINARY,'--state-dir',restored/'state','verify',dataset,env=env,stdout=subprocess.DEVNULL)
+            results=subprocess.check_output(['psql',restore_url,'-XAtqc',"SELECT result->>'result_hash' FROM quant.attempts WHERE state='completed'AND result ? 'result_hash'"],text=True).splitlines()
+            for result in results:
+                p=restored/'state/objects'/result
+                if not p.exists() or digest(p)!=result:raise AssertionError('Restored accepted result missing/corrupted')
+            proof={'schema':'restore-proof/1','backup':str(dest),'registry_sha256':receipt['registry_sha256'],'datasets_verified':len(datasets),'accepted_results_verified':len(results),'restored_state':str(restored/'state'),'passed':True,'live_enabled':False}
+            (dest/'RESTORE-PROOF.json').write_text(json.dumps(proof,sort_keys=True,indent=2)+'\n')
+            print(json.dumps(proof))
+        finally:run('dropdb','-h',socket,'-U',parts.username or 'kerrco_admin',db)
+if __name__=='__main__':main()

@@ -1,0 +1,10 @@
+{
+  "accepted_results_verified": 5,
+  "backup": "/home/sam/source/stonkbot/.runtime/backups/initial-research-20261201",
+  "datasets_verified": 1,
+  "live_enabled": false,
+  "passed": true,
+  "registry_sha256": "69f97ac405a0e02aa833e26e7c5bc232ab3f30d315169594661d16b102d5a233",
+  "restored_state": "/home/sam/source/stonkbot/.runtime/restore-proof-xxs0myus/state",
+  "schema": "restore-proof/1"
+}

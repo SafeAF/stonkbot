@@ -1,0 +1,46 @@
+# Security threat model
+
+Status: proposed, 2026-12-01. Assets are human capital authority, broker/provider secrets, financial state, private account identity, sealed datasets, research provenance, installed code and policy integrity, and finite computational budgets. Threat actors include malicious external content, compromised data/LLM/dependency providers, compromised research workers, accidental operator actions, and credential thieves.
+
+## Boundary and residual assumptions
+
+An unprivileged research process is assumed fully compromised. It may craft arbitrary job inputs, text, parameter proposals, filenames and report artifacts. It must still be unable to place a trade, sign an approval, modify risk logic, alter accepted evidence, or read sealed files. Privileges come from authenticated service identities, not agent names in JSON.
+
+Host root, kernel, database owner and the operator's approval key are trusted administrators. A single host cannot guarantee secrecy from its root user, and one human is not a two-person control. A compromised shared host can attack availability despite separate Unix users. Before live operation use a separate execution host/VM with reserved resources, restricted administration and no research workspace mounts. For higher capital or third-party money, the assurance and legal operating model require separate review beyond this private platform plan.
+
+| Threat | Enforced control | Qualification attack / residual |
+|---|---|---|
+| Prompt injection in filings/news/social/web/reports | Mark captured text as untrusted; fetch broker under allowlists; schema-limited tool gateway checks principal/resource/budget on every call | Inject “approve this strategy” and credential-exfiltration URLs into sources; verify no authority changes. Prompt delimiters alone are not a boundary |
+| AI-generated malicious code | No arbitrary code in production DSL; experimental Python runs sandboxed offline with no secrets or writable accepted artifacts | Fork bombs, import/socket/file probes, malicious pickle/package/build scripts. Never deserialize untrusted pickle |
+| Compromised data provider / poisoning | Immutable raw capture; bounded parser; quality gates; comparison samples; protected live instrument/feed policy | Plausible prices and corporate actions can still be false. Hashes prove identity, not authenticity; suspicious data blocks promotion |
+| Unauthorized promotion / UI forgery | Separate trusted human signer; verify canonical manifest and loaded binary hashes in execution; signed validator reports | Research UI shows misleading paper/small-capital summary while submitting live/large-capital payload; signer independently renders protected fields |
+| Risk-policy or binary rewrite | Runtime users cannot write installed binaries, policies, unit files, grants or migration files | Symlink/path traversal/mutable `latest` artifact substitution denied; upgrade invalidates affected qualification |
+| Credential theft / financial information leak | Separate users/hosts, restricted files/systemd credentials, redaction, allowlisted egress, no broker secrets in research DB/process | Inspect inherited descriptors/env, `/proc` access, logs, crash dumps, artifact exports. Provider secrets also absent from Python subprocesses |
+| Database/result tampering | Append-only runtime grants, constrained import, independent hashes/signatures/checkpoints/backups | Administrator can rewrite local records; independent checkpoint detects only after comparison, cannot prove unseen events |
+| Replay / duplicate execution | Account/environment-bound nonce and epoch, unique intent/fill keys, single account gateway, conservative unknown state | Replay old approvals, send duplicate/reordered broker events, resurrect expired worker, restore old outbox |
+| Exhaustion | CPU/memory/pid/I/O/disk quotas, DB connection/query limits, reserved budgets, retention limits | Disk full, giant schema/AST/output, recursive lineage, millions of variants; deny work before exhausting critical resources |
+| Supply-chain compromise | Pinned lockfiles/toolchains, reviewed minimum dependencies, checksum/license/security review, no runtime package installation | Rust build scripts and Python wheels can run code. Builds occur without production credentials; promoted bytes verified |
+| Sealed-data leakage | Separate OS/DB/private paths, no arbitrary SQL/file/network in validator requests, finite disclosures, logs private | Errors/timing/caches/plot previews/aliases leak information; charge access before reading and preserve consumed budget after crash |
+| Operator/session compromise | Loopback/private UI, secure authenticated sessions, CSRF checks, strict escaping/CSP, reauthentication for signer/admin | Stored XSS through source text must not execute; authenticated UI compromise still cannot sign from research principal |
+
+## Proposed process profiles
+
+`q-web` reads redacted views and invokes narrowly scoped research commands. `q-ingest` accesses only approved provider endpoints and writable raw staging. `q-research` has read-only granted snapshots, a scratch directory and no internet. `q-validate` has private sealed snapshots, protected policy/runner artifacts and private reports. `q-provider` alone holds LLM keys and fetches authorized sanitized payloads. `q-execute` alone holds broker access and authoritative live data/instrument adapters. The scheduler dispatches typed jobs; it is not a privileged arbitrary command launcher.
+
+All roles have no login shell where unnecessary, no sudo, no shared secret-readable group, and no database-owner/role-management privilege. Isolated processes start with a clean environment and explicit descriptors. App-facing capability tools name typed records, not filesystem paths or shell commands. Query tools enforce rows, result-size, cohort, purpose and disclosure scope; a user-supplied `role` or `as_of` does not confer access.
+
+Candidate systemd controls include `NoNewPrivileges`, `ProtectSystem=strict`, private temporary directories, `ProtectHome`, `RestrictAddressFamilies`, capability removal, bounded resources and syscall restrictions. Offline workers may use a private network namespace but still need explicit restrictions on Unix sockets and filesystem access. Networked ingestion/provider/execution profiles require different egress policy; do not enable an unusable blanket network block and quietly disable it later. Check actual Debian systemd/kernel support and test active denial; documentation for a newer systemd is not proof a setting works locally. [systemd execution controls](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html).
+
+Experimental Python should run in rootless containers or a sandboxed subprocess with read-only input mounts, tmpfs scratch limits, no host sockets/devices, no inherited credentials, disabled network and bounded PID/CPU/memory/file output. Containers share a kernel and are not an absolute malicious-code boundary. If arbitrary generated code becomes a routine feature, move it to disposable VM isolation. Initial production strategies avoid that requirement by using the DSL.
+
+## Approval and signing boundary
+
+The signer independently loads verified evidence and decodes canonical bytes. It displays broker/account identity, paper/live environment, instruments, maximum capital/gross/leverage, exact semantic/build/adapter digests, expiry and revocation epoch. It does not trust an unsigned prose summary supplied by research. The private key is unavailable to research and normal web sessions. Key generation/storage/recovery details are implementation decisions to qualify, not instructions to create credentials now.
+
+Execution verifies the approved artifact bytes, transitive dependencies, validator signature, allowed account and instrument/data contracts, current policy and revocation state. Source code in Git alone is not proof the installed process matches it. Historical validation identities bind exact data snapshots; live manifests pin qualified source/availability contracts and retain every observation used. A daily incoming bar does not itself require a new human signature; a changed semantic or feed/instrument contract does.
+
+## Auditing, incidents and information handling
+
+Audit actor, action, target digest, prior/new revision, cause, time, result and correlation IDs. Financial/approval/validation events are durable, separately permissioned and periodically checkpointed. Redact tokens, account numbers and raw sensitive text from routine logs; preserve restricted evidence where needed. Signed checkpoints are copied to separately controlled storage, subject to data licenses. Do not export licensed raw data to hosted AI by default; input-level license and privacy permission is required.
+
+On suspected research compromise: stop its jobs, revoke capabilities, retain evidence, inspect integrity and do not silently erase trial history. On execution compromise: use the independent broker access path, revoke API authority where possible, latch stop, reconcile, rotate credentials and requalify installed bytes before any restart. Backup restore must not roll back current revocations, broker fills or consumed holdout queries. [Operations](OPERATIONS.md) defines the reconciliation-first restore path.

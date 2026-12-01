@@ -1,0 +1,16 @@
+{
+  "schema": "research-source/1",
+  "title": "Synthetic provenance fixture",
+  "uri": "urn:kerrco:fixture:source:1",
+  "content": "Reference evidence is synthetic. No predictive claim is established.",
+  "license": {
+    "source": "Kerrco deterministic synthetic fixture",
+    "reference": "repository fixture generation; no external market data",
+    "permitted_use": "software correctness testing only",
+    "storage_permitted": true,
+    "research_permitted": true,
+    "ai_use_permitted": true,
+    "redistribution_permitted": true,
+    "expires_at": null
+  }
+}

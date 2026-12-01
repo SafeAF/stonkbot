@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+cd "$ROOT"
+PROFILE=${KERRCO_PROFILE:-dev}
+case "$PROFILE" in dev|test) ;; *) echo 'KERRCO_PROFILE must be dev or test' >&2; exit 2;; esac
+BASE="$ROOT/.runtime/$PROFILE"
+PGDATA="$BASE/postgres"
+SOCKET="$BASE/socket"
+PGBIN="$ROOT/.cache/postgres/usr/lib/postgresql/15/bin"
+SHARE="$ROOT/.cache/postgres/usr/share/postgresql/15"
+DB="kerrco_quant_$PROFILE"
+BIN="$ROOT/target/debug/kerrco"
+export KERRCO_DATABASE_URL="postgresql://kerrco_admin@localhost/$DB?host=$SOCKET"
+mkdir -p "$BASE" "$SOCKET"
+chmod 700 "$BASE" "$SOCKET"
+start_db() {
+ if [[ ! -x "$PGBIN/initdb" ]]; then echo 'Local PostgreSQL binary missing. Run scripts/bootstrap-local-deps first.' >&2; exit 1; fi
+ if [[ ! -f "$PGDATA/PG_VERSION" ]]; then
+  if [[ -d "$PGDATA" ]] && [[ -n "$(ls -A "$PGDATA")" ]]; then echo 'Refusing unrecognized nonempty database directory' >&2; exit 1; fi
+  "$PGBIN/initdb" -D "$PGDATA" -L "$SHARE" --no-locale --encoding=UTF8 --auth-local=trust --auth-host=reject -U kerrco_admin >"$BASE/initdb.log"
+  cat >>"$PGDATA/postgresql.conf" <<CONFIG
+listen_addresses = ''
+unix_socket_directories = '$SOCKET'
+unix_socket_permissions = 0700
+max_connections = 30
+shared_buffers = '64MB'
+fsync = on
+synchronous_commit = on
+CONFIG
+ fi
+ if ! "$PGBIN/pg_ctl" -D "$PGDATA" status >/dev/null 2>&1; then "$PGBIN/pg_ctl" -D "$PGDATA" -l "$BASE/postgres.log" -w start; fi
+ if ! psql "$KERRCO_DATABASE_URL" -X -Atqc 'SELECT current_database()' >/dev/null 2>&1; then createdb -h "$SOCKET" -U kerrco_admin "$DB"; fi
+}
+run() {
+ case "${1:-}" in
+ init-db) "$BIN" --state-dir "$BASE/state" "$@"; psql "$KERRCO_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f config/local-roles.sql >/dev/null ;;
+ serve) KERRCO_DATABASE_URL="${KERRCO_DATABASE_URL/kerrco_admin/kerrco_web}" "$BIN" --state-dir "$BASE/state" "$@" ;;
+ *) KERRCO_DATABASE_URL="${KERRCO_DATABASE_URL/kerrco_admin/kerrco_research}" "$BIN" --state-dir "$BASE/state" "$@" ;;
+ esac
+}
+managed_pid() {
+ local pid=$1 mode=$2
+ [[ "$pid" =~ ^[0-9]+$ ]] || return 1
+ [[ -r "/proc/$pid/cmdline" ]] || return 1
+ local -a args
+ mapfile -d '' -t args <"/proc/$pid/cmdline"
+ [[ "${args[0]:-}" == "$BIN" && "${args[1]:-}" == --state-dir && "${args[2]:-}" == "$BASE/state" && "${args[3]:-}" == "$mode" ]]
+}
+stop_process() {
+ local file=$1 mode=$2
+ [[ -f "$file" ]] || return 0
+ local pid
+ pid=$(cat "$file")
+ if kill -0 "$pid" 2>/dev/null; then
+  if [[ "$(awk '{print $3}' "/proc/$pid/stat" 2>/dev/null || true)" != Z ]]; then
+   managed_pid "$pid" "$mode" || { echo "PID identity mismatch for $mode; refusing signal" >&2; return 1; }
+   kill -INT "$pid"
+   for _ in {1..100}; do kill -0 "$pid" 2>/dev/null || break; [[ "$(awk '{print $3}' "/proc/$pid/stat" 2>/dev/null || true)" == Z ]] && break; sleep 0.1; done
+   if kill -0 "$pid" 2>/dev/null && [[ "$(awk '{print $3}' "/proc/$pid/stat" 2>/dev/null || true)" != Z ]]; then
+    managed_pid "$pid" "$mode" || { echo 'Process identity changed; refusing termination' >&2; return 1; }
+    echo "$mode exceeded interrupt grace period; terminating the verified local process; durable job lease will recover" >&2
+    kill -TERM "$pid"
+    for _ in {1..30}; do kill -0 "$pid" 2>/dev/null || break; [[ "$(awk '{print $3}' "/proc/$pid/stat" 2>/dev/null || true)" == Z ]] && break; sleep 0.1; done
+    if kill -0 "$pid" 2>/dev/null && [[ "$(awk '{print $3}' "/proc/$pid/stat" 2>/dev/null || true)" != Z ]]; then echo "$mode did not stop; database left running" >&2; return 1; fi
+   fi
+  fi
+ fi
+ rm -f "$file"
+}
+case "${1:-status}" in
+ start|resume)
+  [[ -x "$BIN" ]] || cargo build --locked --offline
+  start_db
+  run init-db
+  if [[ -f "$BASE/web.pid" ]] && kill -0 "$(cat "$BASE/web.pid")" 2>/dev/null && [[ "$(awk '{print $3}' "/proc/$(cat "$BASE/web.pid")/stat" 2>/dev/null || true)" != Z ]]; then
+   managed_pid "$(cat "$BASE/web.pid")" serve || { echo 'UI PID identity mismatch; refusing to reuse process' >&2; exit 1; }
+   mapfile -d '' -t WEB_ARGS <"/proc/$(cat "$BASE/web.pid")/cmdline"
+   [[ "${WEB_ARGS[4]:-}" == --port && "${WEB_ARGS[5]:-}" == "${KERRCO_PORT:-8787}" ]] || { echo 'UI port differs; stop the existing UI before changing KERRCO_PORT' >&2; exit 1; }
+   echo 'Operator UI already running'
+  else
+   KERRCO_DATABASE_URL="${KERRCO_DATABASE_URL/kerrco_admin/kerrco_web}" nohup setsid "$BIN" --state-dir "$BASE/state" serve --port "${KERRCO_PORT:-8787}" >"$BASE/web.log" 2>&1 &
+   echo $! >"$BASE/web.pid"
+   sleep 0.2
+   if ! kill -0 "$(cat "$BASE/web.pid")" 2>/dev/null; then cat "$BASE/web.log" >&2; exit 1; fi
+  fi
+  echo "http://127.0.0.1:${KERRCO_PORT:-8787}"
+  ;;
+ stop)
+  stop_process "$BASE/worker.pid" worker
+  stop_process "$BASE/web.pid" serve
+  if [[ -f "$PGDATA/PG_VERSION" ]] && "$PGBIN/pg_ctl" -D "$PGDATA" status >/dev/null 2>&1; then "$PGBIN/pg_ctl" -D "$PGDATA" -m fast -w stop; fi
+  ;;
+ status)
+  if [[ -x "$PGBIN/pg_ctl" && -f "$PGDATA/PG_VERSION" ]]; then "$PGBIN/pg_ctl" -D "$PGDATA" status || true; fi
+  if [[ -f "$BASE/web.pid" ]] && managed_pid "$(cat "$BASE/web.pid")" serve; then echo "Operator UI running: $(cat "$BASE/web.pid")"; else echo 'Operator UI stopped'; fi
+  if [[ -f "$BASE/worker.pid" ]] && managed_pid "$(cat "$BASE/worker.pid")" worker; then echo "Research worker running: $(cat "$BASE/worker.pid")"; else echo 'Research worker stopped'; fi
+  if [[ -x "$BIN" ]]; then run status; else echo 'Not built'; fi
+  ;;
+ worker-start)
+  [[ -x "$BIN" ]] || cargo build --locked --offline
+  start_db
+  run init-db
+  if [[ -f "$BASE/worker.pid" ]] && managed_pid "$(cat "$BASE/worker.pid")" worker; then echo 'Worker already running'; else
+   KERRCO_DATABASE_URL="${KERRCO_DATABASE_URL/kerrco_admin/kerrco_research}" nohup setsid prlimit --as=4294967296 --cpu=600 --nofile=256 -- "$BIN" --state-dir "$BASE/state" worker --watch --max-jobs "${KERRCO_WORKER_JOB_LIMIT:-100}" >"$BASE/worker.log" 2>&1 &
+   echo $! >"$BASE/worker.pid"
+   sleep 0.2
+   managed_pid "$(cat "$BASE/worker.pid")" worker || { cat "$BASE/worker.log" >&2; exit 1; }
+   echo 'Bounded local research worker started; log in private runtime directory'
+  fi
+  ;;
+ worker-stop) stop_process "$BASE/worker.pid" worker ;;
+ db-start) start_db ;;
+ run) shift; start_db; run "$@" ;;
+ backup) shift; start_db; exec scripts/backup create "$BASE/state" "$@" ;;
+ restore-check) shift; start_db; exec scripts/backup restore-check "$BASE/state" "$@" ;;
+ psql) shift; start_db; exec psql "$KERRCO_DATABASE_URL" -X "$@" ;;
+ reset)
+  [[ "${2:-}" == "--confirm-disposable-$PROFILE" ]] || { echo "Requires --confirm-disposable-$PROFILE; only private local research state is reset" >&2; exit 2; }
+  "$0" stop
+  DEST="$ROOT/.runtime/retained-$PROFILE-$(date -u +%Y%m%dT%H%M%S)-$$"
+  mv "$BASE" "$DEST"
+  echo "Prior state retained at $DEST; use start to initialize a clean profile"
+  ;;
+ *) echo 'Usage: scripts/kerrco-local {start|resume|stop|status|worker-start|worker-stop|db-start|run COMMAND...|backup PATH|restore-check PATH|psql|reset --confirm-disposable-PROFILE}' >&2; exit 2 ;;
+esac

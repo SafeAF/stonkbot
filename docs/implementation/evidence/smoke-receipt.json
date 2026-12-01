@@ -1,0 +1,10 @@
+{
+  "schema": "smoke-receipt/1",
+  "dataset": "cb5f358723dac1cf95ecd0e05fed3b6765790b61ce6a0eba71c4829367923974",
+  "reference_result": "917d0334590ed4e87ba68a20af6ea89dc1bdb9a9f9cc197b5d48b6a56f623e97",
+  "diagnostic_experiment": "6897f8c400e167afae649c7789d99a1816cea9b0723c28a9d5c7358755011d0c",
+  "failed_attempts_retained": 1,
+  "passed": true,
+  "live_enabled": false,
+  "scientific_qualification": false
+}

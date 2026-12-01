@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+"""Real local persistence/replay/HTTP/restore workflow on a new disposable DB."""
+import hashlib,json,os,signal,subprocess,time,urllib.request,urllib.error
+from pathlib import Path
+from decimal import Decimal
+ROOT=Path(__file__).resolve().parent.parent
+os.chdir(ROOT)
+BASE=ROOT/'.runtime/test';SOCKET=BASE/'socket';BINARY=ROOT/'target/debug/kerrco'
+nonce=f'{os.getpid()}-{time.time_ns()}'
+WORK=BASE/f'smoke-{nonce}';WORK.mkdir(mode=0o700)
+DB='kerrco_quant_smoke_'+str(os.getpid())+'_'+str(time.time_ns())
+URL=f'postgresql://kerrco_admin@localhost/{DB}?host={SOCKET}'
+ENV={**os.environ,'KERRCO_DATABASE_URL':URL}
+def command(*args,json_output=True,success=True):
+    p=subprocess.run([str(BINARY),'--state-dir',str(WORK/'state'),*[str(a) for a in args]],env=ENV,text=True,capture_output=True,timeout=60)
+    if not success:
+        assert p.returncode!=0,p.stdout;return
+    assert p.returncode==0,p.stderr
+    return json.loads(p.stdout) if json_output else p.stdout
+
+def file(name,content):
+    p=WORK/name;p.write_text(json.dumps(content));return p
+
+subprocess.run(['createdb','-h',str(SOCKET),'-U','kerrco_admin',DB],check=True)
+web=None
+try:
+    command('init-db',json_output=False)
+    subprocess.run(['psql',URL,'-X','-v','ON_ERROR_STOP=1','-f','config/local-roles.sql'],check=True,stdout=subprocess.DEVNULL)
+    ENV['KERRCO_DATABASE_URL']=URL.replace('kerrco_admin','kerrco_research')
+    d=command('import','tests/fixtures/reference-dataset.json')['dataset']
+    assert command('verify',d)['rows']==160
+    audit=command('audit-data','--dataset',d,'--calendar','tests/fixtures/calendar.json');assert audit['coverage']['missing_bars']==0
+    hypothesis=command('hypothesis','tests/fixtures/hypothesis.json');assert hypothesis['hypothesis']
+    assert command('search','gradual')
+    source=command('source','tests/fixtures/source.json')['source']
+    cited=json.loads((ROOT/'tests/fixtures/hypothesis.json').read_text())
+    cited['citations']=[{'source_id':source,'excerpt':'No predictive claim is established.','stance':'context','interpretation':'Fixture provenance only; no evidence of a market mechanism.'}]
+    cited_path=file('cited-hypothesis.json',cited)
+    assert command('hypothesis',cited_path)['exact_mechanism_matches']
+    cited['citations'][0]['excerpt']='Invented excerpt that is not in this source.'
+    command('hypothesis',file('forged-hypothesis.json',cited),success=False)
+
+    base=json.loads((ROOT/'tests/fixtures/buy-hold.json').read_text());base['name']='smoke baseline '+nonce
+    candidate=json.loads((ROOT/'tests/fixtures/trend.json').read_text());candidate['name']='smoke candidate '+nonce
+    bpath=file('baseline.json',base);cpath=file('candidate.json',candidate)
+    config={'initial_cash':'1000','spread_bps':0,'slippage_bps':0,'fee':'0','max_participation_bps':100,'risk':{'max_gross_bps':10000,'max_position_bps':10000,'max_order_micros':1000000000000,'max_orders':10000,'allow_leveraged':False}}
+    cfg=file('execution.json',config)
+    a=command('replay','--dataset',d,'--strategy',bpath,'--config',cfg)
+    repeat=command('replay','--dataset',d,'--strategy',bpath,'--config',cfg)
+    assert a['result_hash']==repeat['result_hash']
+    result=json.loads((WORK/'state/objects'/a['result_hash']).read_text())
+    assert result['live_eligible'] is False
+    # Independent vector-by-session integer reference, without calling Rust DSL/ledger.
+    raw=json.loads((ROOT/'tests/fixtures/reference-dataset.json').read_text())['bars']
+    groups={}
+    for bar in raw:groups.setdefault(bar['start'],[]).append(bar)
+    micros=lambda s:int(Decimal(s)*1000000)
+    cash=1000*1000000;held={'SPY':0,'IEF':0};equity=[];pending=False;fill_count=0
+    for _,bars in sorted(groups.items()):
+        prices={b['symbol']:micros(b['open']) for b in bars}
+        if pending:
+            nav=cash+sum(held[s]*prices[s] for s in held)
+            desired={s:(nav*2500//10000)//prices[s] for s in held}
+            for buy in [False,True]:
+                for s in sorted(held):
+                    delta=desired[s]-held[s]
+                    if (delta>0)!=buy or delta==0:continue
+                    q=abs(delta)
+                    if buy:q=min(q,cash//prices[s]);cash-=q*prices[s];held[s]+=q
+                    else:cash+=q*prices[s];held[s]-=q
+                    if q:fill_count+=1
+        equity.append(cash+sum(held[b['symbol']]*micros(b['close']) for b in bars));pending=True
+    assert [int(p['equity_micros']) for p in result['equity']]==equity
+    assert int(result['ledger']['cash'])==cash and len(result['fills'])==fill_count
+    assert {s:p['quantity'] for s,p in result['ledger']['positions'].items()}=={s:q for s,q in held.items() if q}
+    print('PASS exact independent multi-instrument accounting/replay reference')
+    diagnostic=command('diagnose','--dataset',d,'--candidate',cpath,'--baseline',bpath)
+    assert diagnostic['conclusion']=='INCONCLUSIVE' and diagnostic['qualified'] is False
+    forward=command('walk-forward','--dataset',d,'--candidate',cpath,'--baseline',bpath);assert forward['failed_folds']==0 and forward['qualified'] is False
+    assert len(forward['folds'])==2
+    assert command('report')['report']['scientific_qualification'] is False
+    variants=file('variants.json',[base,candidate]);jobs=command('queue','--dataset',d,'--strategies',variants)
+    command('worker','--max-jobs','2',json_output=False)
+    status=command('status');assert all(j['state']=='completed' for j in status['jobs'])
+    bad={**config,'initial_cash':'-1'};badfile=file('invalid-execution.json',bad)
+    command('replay','--dataset',d,'--strategy',bpath,'--config',badfile,success=False)
+    states=subprocess.check_output(['psql',URL,'-XAtqc',"SELECT state FROM quant.attempts WHERE state='failed'"],text=True).splitlines();assert states==['failed']
+    # Start actual Axum server on an OS-assigned loopback port.
+    web=subprocess.Popen([str(BINARY),'--state-dir',str(WORK/'state'),'serve','--port','0'],env={**ENV,'KERRCO_DATABASE_URL':URL.replace('kerrco_admin','kerrco_web')},text=True,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
+    address=web.stderr.readline().split('http://',1)[1].split(' ',1)[0]
+    for path in ['/','/datasets','/research','/api/status','/knowledge','/reports','/results/'+a['result_hash']]:
+        try: response=urllib.request.urlopen('http://'+address+path,timeout=10)
+        except urllib.error.HTTPError as error: raise AssertionError((path,error.code,error.read().decode())) from error
+        with response:
+            assert response.status==200
+            assert "default-src 'none'" in response.headers['Content-Security-Policy']
+            assert len(response.read())>10
+    request=urllib.request.Request('http://'+address+'/',headers={'Host':'attacker.invalid'})
+    try:urllib.request.urlopen(request,timeout=10);raise AssertionError('Host accepted')
+    except urllib.error.HTTPError as e:assert e.code==403
+    print('PASS durable registry, bounded jobs, retained failure, loopback HTTP and host policy')
+    backup=WORK/'backup'
+    subprocess.run([str(ROOT/'scripts/backup'),'create',str(WORK/'state'),str(backup)],env={**ENV,'KERRCO_DATABASE_URL':URL},check=True)
+    subprocess.run([str(ROOT/'scripts/backup'),'restore-check',str(WORK/'state'),str(backup)],env={**ENV,'KERRCO_DATABASE_URL':URL},check=True)
+    proof={'schema':'smoke-receipt/1','dataset':d,'reference_result':a['result_hash'],'diagnostic_experiment':diagnostic['experiment'],'failed_attempts_retained':1,'passed':True,'live_enabled':False,'scientific_qualification':False}
+    (WORK/'RECEIPT.json').write_text(json.dumps(proof,indent=2)+'\n')
+    print('PASS full workflow; evidence: '+str(WORK/'RECEIPT.json'))
+finally:
+    if web:
+        web.send_signal(signal.SIGINT)
+        try:web.wait(timeout=5)
+        except subprocess.TimeoutExpired:web.kill();web.wait()
+    subprocess.run(['dropdb','-h',str(SOCKET),'-U','kerrco_admin',DB],check=True)

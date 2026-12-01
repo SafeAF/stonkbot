@@ -1,0 +1,100 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.16s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.16s
+     Running unittests src/main.rs (target/debug/deps/kerrco-a6b169a674168634)
+
+running 3 tests
+test web::tests::hostile_text_is_escaped ... ok
+test store::tests::strict_duplicates ... ok
+test store::tests::checksum_and_backup ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/quant_app-b2c82f742209669e)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/postgres.rs (target/debug/deps/postgres-3d2dba8e40193fef)
+
+running 2 tests
+test expired_job_recovery_and_commit_expiry_are_atomic ... ignored, requires dedicated local PostgreSQL
+test postgres_transactions_fences_immutability_and_budgets ... ignored, requires KERRCO_TEST_DATABASE_URL naming a dedicated kerrco_ database
+
+test result: ok. 0 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/quant_core-b04648919dc99ae1)
+
+running 31 tests
+test data::tests::dates ... ok
+test calendar::tests::ingestion_and_historical_publication_have_distinct_authority ... ok
+test data::tests::lookahead_bar_rejected ... ok
+test data::tests::equivalent_decimal_duplicates_are_deduplicated ... ok
+test identity::tests::canonical_key_order_and_domains ... ok
+test ledger::tests::exact_decimal_bounds ... ok
+test calendar::tests::explicit_dst_weekend_and_early_close_grid ... ok
+test ledger::tests::fifo_and_atomic_errors ... ok
+test ledger::tests::golden ... ok
+test ledger::tests::ex_date_receivable_survives_sale_without_funding_purchases ... ok
+test ledger::tests::journal_json_roundtrip_preserves_exact_large_amounts ... ok
+test ledger::tests::split_basis_idempotency_tamper ... ok
+test ledger::tests::zero_entitlement_is_durable_and_split_preserves_monetary_claim ... ok
+test risk::tests::two_buys_cannot_reserve_same_cash ... ok
+test risk::tests::partial_fill_cancel_race_and_duplicate_conservation ... ok
+test simulation::tests::overlap_rejected_at_kernel_boundary ... ok
+test statistics::tests::multiplicity ... ok
+test simulation::tests::delayed_observation_is_sorted_without_retrograde_mark ... ok
+test simulation::tests::capacity_is_not_reused_until_new_observation ... ok
+test statistics::tests::purge_boundaries ... ok
+test strategy::tests::units_fail_closed ... ok
+test simulation::tests::future_price_cannot_change_earlier_decision ... ok
+test strategy::tests::future_is_not_observable ... ok
+test statistics::tests::bootstrap_and_bound ... ok
+test simulation::tests::forced_partial_exit_survives_bullish_decisions ... ok
+test validation::tests::anchored_rolling_gaps_and_partial_folds ... ok
+test statistics::tests::shape_reference ... ok
+test statistics::tests::pbo_enumeration ... ok
+test simulation::tests::simultaneous_close_cannot_create_or_cancel_current_open_order ... ok
+test simulation::tests::no_same_close_and_replay ... ok
+test ledger::tests::generated_conservation ... ok
+
+test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+   Doc-tests quant_app
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests quant_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running tests/postgres.rs (target/debug/deps/postgres-b5341121f8642988)
+
+running 2 tests
+test expired_job_recovery_and_commit_expiry_are_atomic ... ok
+test postgres_transactions_fences_immutability_and_budgets ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+
+PASS actual database role denials; shared host account remains administrator-capable
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s
+PASS independent numerical case 1
+PASS independent numerical case 2
+PASS independent numerical case 3
+PASS independent numerical case 4
+PASS independent numerical case 5
+PASS independent numerical case 6
+PASS independent numerical case 7
+PASS numerical input rejection; no calibration or research qualification established
+artifact backup complete; database backup is a separate required step
+{"backup": "/home/sam/source/stonkbot/.runtime/test/smoke-1857856-1796157420248708075/backup", "verified": false, "restore_proof": "not_yet_run"}
+backup checksums verified
+{"schema": "restore-proof/1", "backup": "/home/sam/source/stonkbot/.runtime/test/smoke-1857856-1796157420248708075/backup", "registry_sha256": "e867ebe5f50239435c221e17f52db00fe27cc173402498a1b7712acc70661fd2", "datasets_verified": 1, "accepted_results_verified": 4, "restored_state": "/home/sam/source/stonkbot/.runtime/restore-proof-kml6lj3y/state", "passed": true, "live_enabled": false}
+PASS exact independent multi-instrument accounting/replay reference
+PASS durable registry, bounded jobs, retained failure, loopback HTTP and host policy
+PASS full workflow; evidence: /home/sam/source/stonkbot/.runtime/test/smoke-1857856-1796157420248708075/RECEIPT.json

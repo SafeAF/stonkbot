@@ -1,0 +1,19 @@
+#!/usr/bin/env python3
+"""Actual nonsuperuser PostgreSQL connections; this is not host isolation."""
+import os,subprocess
+from urllib.parse import urlsplit,urlunsplit
+url=os.environ['KERRCO_TEST_DATABASE_URL'];p=urlsplit(url)
+assert p.path=='/kerrco_quant_test'
+def connect(role,sql,allowed):
+    u=urlunsplit(p._replace(netloc=role+'@localhost'))
+    r=subprocess.run(['psql',u,'-XAt','-v','ON_ERROR_STOP=1','-c',sql],text=True,capture_output=True)
+    assert (r.returncode==0)==allowed,(role,sql,r.stdout,r.stderr)
+for role in ['kerrco_research','kerrco_web']:
+    connect(role,"SELECT current_user,session_user,record->'live_enabled'FROM quant_public.dashboard",True)
+    for sql in ['SET ROLE kerrco_admin','SELECT * FROM quant.validation_submissions','UPDATE quant.strategies SET spec=spec','TRUNCATE quant.audit','CREATE TABLE quant.unauthorized(id int)']:
+        connect(role,sql,False)
+connect('kerrco_web','SELECT * FROM quant.attempts',False)
+connect('kerrco_web',"INSERT INTO quant.audit(action,entity_id,detail)VALUES('bad','bad','{}')",False)
+connect('kerrco_research','SELECT * FROM quant.attempts LIMIT 1',True)
+connect('kerrco_research','UPDATE quant.budget_accounts SET limit_microusd=999999',False)
+print('PASS actual database role denials; shared host account remains administrator-capable')

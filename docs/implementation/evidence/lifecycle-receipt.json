@@ -1,0 +1,39 @@
+{
+  "schema": "lifecycle-receipt/1",
+  "passed": true,
+  "preserved_registry": {
+    "budgets": [],
+    "datasets": 1,
+    "experiments": 7,
+    "hosted_ai_enabled": false,
+    "hypotheses": 1,
+    "jobs": [
+      {
+        "attempts": 1,
+        "fence": 1,
+        "id": "b9e2fc579e74a7103c7ad77c6364ffc0ff278e8785236cf3a3e0ac4ca155acb0",
+        "kind": "exploratory_replay",
+        "state": "completed"
+      },
+      {
+        "attempts": 1,
+        "fence": 1,
+        "id": "6d9bb764dc119935c0382fd4964f9d4634738334768c60ee39ae10ef40c73e12",
+        "kind": "exploratory_replay",
+        "state": "completed"
+      },
+      {
+        "attempts": 1,
+        "fence": 1,
+        "id": "7904abdb544a4cade291995d546dfdcb8c35a5a8d79e67a9081b9cd5adc672b1",
+        "kind": "exploratory_replay",
+        "state": "completed"
+      }
+    ],
+    "live_enabled": false,
+    "strategies": 5
+  },
+  "worker_stopped": true,
+  "ui_resumed": true,
+  "http_health_verified": true
+}

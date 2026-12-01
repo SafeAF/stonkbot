@@ -1,0 +1,21 @@
+{
+  "schema": "hypothesis/1",
+  "title": "Reference trend hypothesis - unproven",
+  "mechanism": "Price trends may persist because adjustment to information is gradual. This is an untested mechanism.",
+  "speculation": "No source evidence or observed alpha supports this fixture hypothesis.",
+  "citations": [],
+  "required_data": [
+    "Unadjusted, action-free OHLCV observations with explicit availability and session calendar"
+  ],
+  "expected_holding_period": "Daily reference observations; exits on signal change",
+  "applicable_regimes": [
+    "Unknown; regime sensitivity must be investigated"
+  ],
+  "expected_transaction_frequency": "Unknown; measure in registered replay",
+  "failure_conditions": [
+    "No cost-adjusted advantage over predeclared baseline",
+    "Performance disappears under small parameter/cost changes"
+  ],
+  "experimental_design": "Freeze candidate, baseline, data, costs, chronology and search history. Perform exploratory chronological and walk-forward diagnostics; no automatic promotion.",
+  "parents": []
+}

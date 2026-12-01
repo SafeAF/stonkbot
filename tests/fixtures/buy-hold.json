@@ -1,0 +1,25 @@
+{
+  "schema": "strategy/1",
+  "name": "buy-hold.json",
+  "frequency": "daily",
+  "universe": [
+    "SPY",
+    "IEF"
+  ],
+  "signal": {
+    "op": "gt",
+    "left": {
+      "op": "constant",
+      "value": "1",
+      "unit": "ratio"
+    },
+    "right": {
+      "op": "constant",
+      "value": "0",
+      "unit": "ratio"
+    }
+  },
+  "on_true_bps": 5000,
+  "on_false_bps": 0,
+  "max_holding_bars": null
+}

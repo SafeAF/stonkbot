@@ -1,0 +1,10 @@
+{
+  "accepted_results_verified": 4,
+  "backup": "/home/sam/source/stonkbot/.runtime/test/smoke-1857856-1796157420248708075/backup",
+  "datasets_verified": 1,
+  "live_enabled": false,
+  "passed": true,
+  "registry_sha256": "e867ebe5f50239435c221e17f52db00fe27cc173402498a1b7712acc70661fd2",
+  "restored_state": "/home/sam/source/stonkbot/.runtime/restore-proof-kml6lj3y/state",
+  "schema": "restore-proof/1"
+}

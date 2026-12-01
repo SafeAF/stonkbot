@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+mkdir -p "$ROOT/.cache"
+cd "$ROOT/.cache"
+if [[ ! -x postgres/usr/lib/postgresql/15/bin/initdb ]]; then
+ apt-get download postgresql-15
+ mkdir -p postgres
+ for package in postgresql-15_*.deb; do dpkg-deb -x "$package" postgres; done
+fi
+cd "$ROOT"
+cargo fetch --locked

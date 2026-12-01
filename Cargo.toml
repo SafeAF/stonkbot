@@ -1,0 +1,24 @@
+[workspace]
+members = ["crates/quant-core", "crates/quant-app", "crates/quant-adapters"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+
+[workspace.dependencies]
+anyhow = "=1.0.98"
+serde = { version = "=1.0.228", features = ["derive"] }
+serde_json = "=1.0.142"
+sha2 = "=0.10.9"
+hex = "=0.4.3"
+tokio = { version = "=1.47.1", features = ["rt-multi-thread", "macros", "net", "signal", "time", "process"] }
+axum = "=0.8.9"
+sqlx = { version = "=0.8.6", default-features = false, features = ["runtime-tokio", "tls-rustls-ring", "postgres", "json"] }
+clap = { version = "=4.5.43", features = ["derive"] }
+parquet = { version = "=56.0.0", default-features = false, features = ["snap"] }
+
+[profile.release]
+overflow-checks = true
+lto = "thin"

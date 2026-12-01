@@ -1,0 +1,18 @@
+#!/usr/bin/env python3
+"""Validate local Markdown links; public reference facts have their own dated review."""
+from pathlib import Path
+import re
+root=Path(__file__).resolve().parent.parent
+errors=[];count=0
+for path in [root/'README.md',*sorted((root/'docs').rglob('*.md'))]:
+    text=path.read_text()
+    for target in re.findall(r'(?<!!)\[[^\]]*\]\(([^)]+)\)',text):
+        target=target.strip().strip('<>')
+        if '://' in target or target.startswith(('#','mailto:')):continue
+        target=target.split('#')[0]
+        if not target:continue
+        dest=path.parent/target
+        count+=1
+        if not dest.exists():errors.append(f'{path.relative_to(root)}: {target}')
+if errors:raise SystemExit('\n'.join(errors))
+print(f'PASS {count} local documentation links')

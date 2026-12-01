@@ -1,0 +1,25 @@
+{
+  "schema": "strategy/1",
+  "name": "trend.json",
+  "frequency": "daily",
+  "universe": [
+    "SPY",
+    "IEF"
+  ],
+  "signal": {
+    "op": "gt",
+    "left": {
+      "op": "close",
+      "symbol": "SPY",
+      "lag": 0
+    },
+    "right": {
+      "op": "sma",
+      "symbol": "SPY",
+      "window": 5
+    }
+  },
+  "on_true_bps": 5000,
+  "on_false_bps": 0,
+  "max_holding_bars": null
+}
