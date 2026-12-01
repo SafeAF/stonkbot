@@ -1,0 +1,13 @@
+{
+  "schema": "internal-paper-portfolio/1",
+  "name": "Owner internal-paper portfolio",
+  "initial_cash": "1000000000",
+  "policy": {
+    "max_sleeves": 16,
+    "max_open_orders": 128,
+    "max_mark_age_seconds": 300,
+    "max_gross_bps": 10000,
+    "max_symbol_bps": 5000,
+    "max_order_micros": "100000000"
+  }
+}

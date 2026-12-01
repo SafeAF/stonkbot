@@ -85,24 +85,64 @@ try:
     bad={**config,'initial_cash':'-1'};badfile=file('invalid-execution.json',bad)
     command('replay','--dataset',d,'--strategy',bpath,'--config',badfile,success=False)
     states=subprocess.check_output(['psql',URL,'-XAtqc',"SELECT state FROM quant.attempts WHERE state='failed'"],text=True).splitlines();assert states==['failed']
+    # A genuine preregistration, with no credentials and no provider request.
+    # It is deliberately not populated with a fabricated completed acquisition.
+    at=int(time.time())
+    feed_request={'schema':'feed-request/1','provider':'alpaca','symbols':['SPY'],'start_date':'2024-03-08','end_date':'2024-03-08','frequency':'five_minute','calendar':None,
+      'entitlement':{'reference':'Offline smoke registration only; no acquisition '+nonce,'attested_at':at,'expires_at':at+3600,'history_start':'2024-01-01','history_end':'2024-12-31','feed':'iex','minimum_delay_seconds':900,
+        'license':{'source':'Synthetic smoke request; no provider data acquired','reference':'Offline registration fixture only','permitted_use':'Local synthetic workflow test','storage_permitted':True,'research_permitted':True,'ai_use_permitted':False,'redistribution_permitted':False,'expires_at':at+3600}},
+      'limits':{'max_requests':1,'max_pages':1,'max_page_bytes':1048576,'max_total_bytes':1048576,'max_rows':1000,'minimum_interval_ms':12000}}
+    ENV['KERRCO_DATABASE_URL']=URL.replace('kerrco_admin','kerrco_ingest')
+    registration=command('feed-register',file('feed-registration.json',feed_request))
+    acquisition=registration.get('acquisition') or registration['id']
+    assert len(acquisition)==64 and all(c in '0123456789abcdef' for c in acquisition)
+    feed_state=subprocess.check_output(['psql',URL,'-XAtqc',f"SELECT state||'|'||requests_used||'|'||(SELECT count(*) FROM quant.acquisition_pages WHERE acquisition_id='{acquisition}') FROM quant.acquisitions WHERE id='{acquisition}'"],text=True).strip()
+    assert feed_state=='registered|0|0'
+    ENV['KERRCO_DATABASE_URL']=URL.replace('kerrco_admin','kerrco_research')
+    # Execute the actual shared-account internal-paper event flow. Prices and
+    # fills are explicit synthetic test inputs, never observed market activity.
+    policy={'max_sleeves':64,'max_open_orders':256,'max_mark_age_seconds':86400,'max_gross_bps':10000,'max_symbol_bps':10000,'max_order_micros':'1000000000000'}
+    paper=command('portfolio','create',file('portfolio.json',{'schema':'internal-paper-portfolio/1','name':'Synthetic smoke paper portfolio '+nonce,'initial_cash':'1000000000','policy':policy}))
+    portfolio=paper['id'];version=0
+    mark={'SPY':{'price':'100000000','observed_at':at}}
+    events=[{'kind':'create_sleeve','sleeve':'synthetic_alpha','capital_ceiling':'500000000'},
+      {'kind':'allocate_capital','sleeve':'synthetic_alpha','amount':'500000000'},
+      {'kind':'set_targets','sleeve':'synthetic_alpha','targets':[{'sleeve':'synthetic_alpha','symbol':'SPY','quantity':1,'intent_id':'synthetic-smoke-intent'}]},
+      {'kind':'reserve','order':{'id':'synthetic-smoke-order','symbol':'SPY','buy':True,'bound_micros':'100001000','allocations':[{'sleeve':'synthetic_alpha','intent_id':'synthetic-smoke-intent','quantity':1,'filled':0}],'state':'reserved'},'marks':mark,'at':at},
+      {'kind':'dispatch','order_id':'synthetic-smoke-order'},
+      {'kind':'acknowledge','order_id':'synthetic-smoke-order'},
+      {'kind':'fill','order_id':'synthetic-smoke-order','quantity':1,'price':'100000000','fee':'1000','marks':mark,'at':at}]
+    for i,event in enumerate(events):
+        receipt=command('portfolio','apply',portfolio,'--expected-version',str(version),'--event-id',f'synthetic-smoke-{i}',file(f'portfolio-event-{i}.json',event))
+        version=receipt['version']
+    paper=command('portfolio','show',portfolio)
+    assert paper['version']==7 and paper['portfolio']['aggregate']['cash']=='899999000'
+    assert paper['portfolio']['sleeves']['synthetic_alpha']['quantities']=={'SPY':1}
+    assert paper['portfolio']['live_eligible'] is False and paper['portfolio']['qualified'] is False
     # Start actual Axum server on an OS-assigned loopback port.
     web=subprocess.Popen([str(BINARY),'--state-dir',str(WORK/'state'),'serve','--port','0'],env={**ENV,'KERRCO_DATABASE_URL':URL.replace('kerrco_admin','kerrco_web')},text=True,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
     address=web.stderr.readline().split('http://',1)[1].split(' ',1)[0]
-    for path in ['/','/datasets','/research','/api/status','/knowledge','/reports','/results/'+a['result_hash']]:
+    for path in ['/','/datasets','/acquisitions','/acquisitions/'+acquisition,'/portfolios','/portfolios/'+portfolio,'/research','/api/status','/knowledge','/reports','/results/'+a['result_hash']]:
         try: response=urllib.request.urlopen('http://'+address+path,timeout=10)
         except urllib.error.HTTPError as error: raise AssertionError((path,error.code,error.read().decode())) from error
         with response:
             assert response.status==200
             assert "default-src 'none'" in response.headers['Content-Security-Policy']
-            assert len(response.read())>10
+            body=response.read().decode();assert len(body)>10
+            if path=='/acquisitions/'+acquisition:assert 'no provider data acquired' in body and 'registered' in body
+            if path=='/portfolios/'+portfolio:assert 'synthetic_alpha' in body and '$899.999000' in body and 'synthetic-smoke-order' in body
+    for path in ['/acquisitions/'+acquisition,'/portfolios/'+portfolio]:
+        request=urllib.request.Request('http://'+address+path,data=b'{}',method='POST')
+        try:urllib.request.urlopen(request,timeout=10);raise AssertionError('read-only route accepted mutation')
+        except urllib.error.HTTPError as error:assert error.code==405
     request=urllib.request.Request('http://'+address+'/',headers={'Host':'attacker.invalid'})
     try:urllib.request.urlopen(request,timeout=10);raise AssertionError('Host accepted')
     except urllib.error.HTTPError as e:assert e.code==403
-    print('PASS durable registry, bounded jobs, retained failure, loopback HTTP and host policy')
+    print('PASS durable registry, bounded jobs, retained failure, nonsuperuser acquisition/portfolio HTTP, host policy and mutation refusal')
     backup=WORK/'backup'
     subprocess.run([str(ROOT/'scripts/backup'),'create',str(WORK/'state'),str(backup)],env={**ENV,'KERRCO_DATABASE_URL':URL},check=True)
     subprocess.run([str(ROOT/'scripts/backup'),'restore-check',str(WORK/'state'),str(backup)],env={**ENV,'KERRCO_DATABASE_URL':URL},check=True)
-    proof={'schema':'smoke-receipt/1','dataset':d,'reference_result':a['result_hash'],'diagnostic_experiment':diagnostic['experiment'],'failed_attempts_retained':1,'passed':True,'live_enabled':False,'scientific_qualification':False}
+    proof={'schema':'smoke-receipt/1','dataset':d,'reference_result':a['result_hash'],'diagnostic_experiment':diagnostic['experiment'],'failed_attempts_retained':1,'acquisition_registration':acquisition,'provider_requests':0,'synthetic_paper_portfolio':portfolio,'paper_version':version,'passed':True,'live_enabled':False,'scientific_qualification':False}
     (WORK/'RECEIPT.json').write_text(json.dumps(proof,indent=2)+'\n')
     print('PASS full workflow; evidence: '+str(WORK/'RECEIPT.json'))
 finally:

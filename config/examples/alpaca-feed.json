@@ -1,0 +1,36 @@
+{
+  "schema": "feed-request/1",
+  "provider": "alpaca",
+  "symbols": ["SPY"],
+  "start_date": "2024-01-02",
+  "end_date": "2024-01-03",
+  "frequency": "daily",
+  "entitlement": {
+    "reference": "REPLACE with your actual subscription and entitlement evidence",
+    "attested_at": 0,
+    "expires_at": 0,
+    "history_start": "2024-01-02",
+    "history_end": "2024-01-03",
+    "feed": "iex",
+    "minimum_delay_seconds": 900,
+    "license": {
+      "source": "Alpaca Market Data",
+      "reference": "REPLACE with reviewed source-use rights",
+      "permitted_use": "REPLACE with actual permitted scope",
+      "storage_permitted": false,
+      "research_permitted": false,
+      "ai_use_permitted": false,
+      "redistribution_permitted": false,
+      "expires_at": 0
+    }
+  },
+  "limits": {
+    "max_requests": 10,
+    "max_pages": 10,
+    "max_page_bytes": 1048576,
+    "max_total_bytes": 10485760,
+    "max_rows": 10000,
+    "minimum_interval_ms": 1000
+  },
+  "calendar": null
+}

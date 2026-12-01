@@ -1,0 +1,33 @@
+{
+  "schema": "post-canonical-preservation/1",
+  "recorded_at": "2026-12-01T21:53:34.300434+00:00",
+  "canonical_receipt": "receipt.json",
+  "development": {
+    "url": "http://127.0.0.1:8787",
+    "datasets": 1,
+    "strategies": 5,
+    "experiments": 7,
+    "completed_jobs": 3,
+    "worker_running": false,
+    "live_enabled": false,
+    "http_200": [
+      "/health",
+      "/api/status",
+      "/acquisitions",
+      "/portfolios"
+    ]
+  },
+  "pre_change_backup_restore": {
+    "backup": ".runtime/backups/pre-platform-v2-20261201",
+    "registry_sha256": "abfe07fb0979d6acb2a8c6f844bb7a67b8aa857e4e857a65388aedad50715533",
+    "datasets_verified": 1,
+    "accepted_results_verified": 5,
+    "passed": true
+  },
+  "protected_stop_start": {
+    "reset": false,
+    "resumed": true,
+    "all_15_isolation_checks_passed": true
+  },
+  "passed": true
+}

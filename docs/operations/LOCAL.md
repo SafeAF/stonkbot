@@ -1,6 +1,6 @@
 # Local research operations
 
-The supported runtime is one Debian workstation, one project-owned PostgreSQL cluster per profile, an immutable filesystem artifact store, a bounded research worker, and an Axum interface bound to loopback. No paid/model requests or broker calls are implemented.
+The supported runtime is one Debian workstation, one project-owned PostgreSQL cluster per profile, an immutable filesystem artifact store, a bounded research worker, and an Axum interface bound to loopback. Real-data HTTPS acquisition is explicit and separately permissioned; no model-provider or broker calls are active. The [protected profile](PROTECTED.md) has a separate authentication and namespace boundary.
 
 ## Lifecycle and target identity
 
@@ -26,11 +26,11 @@ The explicit `ObservationTimes` core contract distinguishes event end, optional 
 
 Replay requires `price_adjustment: "unadjusted"` and `corporate_action_basis` equal to `synthetic_no_actions` (only for synthetic data) or `operator_asserted_action_free`. Unknown actions, known actions, split-adjusted and total-return-adjusted histories are rejected by the application replay path. This is deliberately narrower than a general ETF total-return backtester. Integer splits and ex-date receivable/payment accounting primitives have tests, but an action stream, adjustment policy and exchange-local event-order contract are not integrated. Do not label a long real ETF history action-free without evidence.
 
-`audit-data --dataset HASH --calendar FILE` pins an explicit `session-calendar/1` file and checks bars against its UTC session grid, including incomplete final hourly intervals. It reports missing expected intervals and rejects holiday/outside-session/misaligned bars. Calendar correctness, instrument lifetimes, halts and no-trade intervals require source evidence. DST/early-close tests use explicit synthetic UTC fixtures; there is no certified exchange-calendar downloader or timezone converter.
+`audit-data --dataset HASH --calendar FILE` pins an explicit `session-calendar/1` file and checks bars against its UTC session grid, including incomplete final hourly intervals. It reports missing expected intervals and rejects holiday/outside-session/misaligned bars. Calendar correctness, instrument lifetimes, halts and no-trade intervals require source evidence. DST/early-close tests use explicit synthetic UTC fixtures; Alpaca acquisition now supplies a source-referenced calendar with IANA DST/early-close conversion; this is not independent certification of calendar correctness.
 
 Immutable content uses SHA-256 and create-without-overwrite publication with synchronization. Raw inputs are never silently corrected in place. A correction creates a new snapshot. `verify HASH` rechecks manifest/object identities and exact Parquet/normalized round-trip agreement.
 
-No network data acquisition is enabled. Provider licenses and keys must be resolved before implementing/activating real acquisition. FRED remains excluded under the unresolved AI-use terms documented in the plan. No secret is needed to run fixtures.
+Authenticated Alpaca and Massive acquisition adapters are implemented; explicit `feed-acquire` uses locally configured credentials only after a frozen rights/entitlement declaration and finite quotas. `feed-register` freezes a request without credentials or network activity. See [feed contracts](../implementation/FEEDS.md). Provider access, original vintages and data quality have not been qualified. FRED remains excluded under the unresolved AI-use terms documented in the plan. No secret is needed to run fixtures.
 
 ## Strategy and execution semantics
 
@@ -42,7 +42,7 @@ Targets split declared gross weight equally across the ordered universe. Simulta
 
 The double-entry ledger uses checked i128 integer micro-USD, FIFO lots, expensed fees and whole-share quantities. Journals replay independently to validate every posting and projection. Dividend entitlement primitives freeze holdings at the caller's explicit economic boundary, debit receivables and credit income; later payment transfers the frozen claim to cash. Receivables contribute to NAV and never to buying cash. The caller's corporate-action ordering is not supplied by the current simulator.
 
-Unsupported: brokerage settlement, limit/stop/short/margin orders, financing, fractional shares/cash-in-lieu, live ticks, real queue/impact modeling, external account reconciliation and multi-strategy sleeve attribution. The paper reservation/fill model is a tested in-memory protocol primitive, not a connected broker or a durable execution gateway.
+Unsupported: brokerage settlement, limit/stop/short/margin orders, financing, fractional shares/cash-in-lieu, live ticks, real queue/impact modeling, external brokerage settlement and reconciliation. Durable internal-paper multi-strategy sleeve attribution, netting, reservations, fee allocation and aggregate risk are available through `portfolio`; see [portfolio contracts](../implementation/PORTFOLIO.md). This does not constitute a connected broker or a live execution gateway.
 
 ## Registry, diagnostics and research
 
@@ -50,7 +50,7 @@ Dataset/strategy definitions, hypotheses, source records, findings and audit eve
 
 `replay` is exploratory. `diagnose` preregisters an exact baseline/candidate/chronological comparison and requires aligned evaluation timestamps. `walk-forward` freezes an anchored or rolling schedule with nonoverlapping test windows. It uses a fixed candidate, cold starts each fold, performs no fitting/selection, retains failed folds, reports omitted tail sessions, and does not pool reset folds into a fictitious continuous equity curve. Both commands are unsealed diagnostics and cannot qualify a strategy.
 
-The statistics core includes descriptive moments/drawdown, IID-asymptotic PSR, explicit-reference DSR diagnostics, Holm/BH/BY procedures, stationary bootstrap, purge/embargo indices, fixed-matrix CSCV/PBO diagnostics and a conditional zero-event binomial bound. These implementations do not supply valid p-values or an effective trial count automatically. There is no approved/calibrated scientific decision policy, null/power campaign, protected holdout or promotion API. A numerical test pass does not change that.
+The statistics core includes descriptive moments/drawdown, IID-asymptotic PSR, explicit-reference DSR diagnostics, Holm/BH/BY procedures, stationary bootstrap, purge/embargo indices, fixed-matrix CSCV/PBO diagnostics and a conditional zero-event binomial bound. These implementations do not supply valid p-values or an effective trial count automatically. The separate protected profile implements a frozen confirmation policy and once-only private source replay; there is no supplied genuinely reviewed/calibrated policy, null/power campaign or capital promotion API. A numerical test pass does not change that.
 
 `research --dataset HASH --windows 5,10,20 --max-trials 3` registers a falsifiable speculative reference hypothesis and freezes every listed variant before enqueueing any. It uses deterministic templates and deduplicated immutable identities. `worker --max-jobs N` processes bounded registered jobs; it exits unsuccessfully if jobs fail while retaining their attempts. There are no autonomous provider calls or unbounded strategy generation.
 

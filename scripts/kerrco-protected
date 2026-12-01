@@ -1,0 +1,209 @@
+#!/usr/bin/env python3
+"""Private SCRAM PostgreSQL plus rootless mount/PID/network isolation.
+Host operator and kernel are trusted; untrusted research runs only inside bwrap.
+No sudo, system accounts, system service, broker key, or live activation is used.
+"""
+import argparse,hashlib,json,os,re,resource,secrets,shutil,subprocess,sys,time
+from pathlib import Path
+from urllib.parse import urlencode
+ROOT=Path(__file__).resolve().parent.parent
+BASE=ROOT/'.runtime/protected'
+PGDATA=BASE/'postgres'
+SOCKET=BASE/'socket'
+PGBIN=ROOT/'.cache/postgres/usr/lib/postgresql/15/bin'
+PGSHARE=ROOT/'.cache/postgres/usr/share/postgresql/15'
+DB='kerrco_quant_protected'
+ROLES={'admin':'kerrco_admin','research':'kerrco_research','web':'kerrco_web','validator':'kerrco_validator','operator':'kerrco_validation_operator','ingest':'kerrco_ingest'}
+MARKER='kerrco-protected/1\n'
+
+def fail(message):raise SystemExit(message)
+def secure_dir(path):
+    if path.is_symlink():fail('Refusing a symlink in private runtime')
+    path.mkdir(parents=True,exist_ok=True)
+    if path.stat().st_uid!=os.getuid():fail('Private runtime ownership mismatch')
+    os.chmod(path,0o700)
+def password(role):
+    path=BASE/'secrets'/f'{role}.password'
+    if path.is_symlink() or not path.is_file() or path.stat().st_uid!=os.getuid() or path.stat().st_mode&0o077:fail('Unsafe/missing role credential file')
+    return path.read_text().strip()
+def env(role,sandbox=False):
+    socket='/run/kerrco/socket' if sandbox else str(SOCKET)
+    return {'PATH':'/usr/bin:/bin','LANG':'C.UTF-8','HOME':'/nonexistent','TMPDIR':'/tmp',
+            'PGPASSWORD':password(role),'KERRCO_DATABASE_URL':f'postgresql://{ROLES[role]}@localhost/{DB}?'+urlencode({'host':socket}),
+            'PGHOST':socket,'PGUSER':ROLES[role],'PGDATABASE':DB}
+def call(args,role='admin',**kwargs):
+    return subprocess.run([str(x) for x in args],env={**os.environ,**env(role)},check=True,close_fds=True,**kwargs)
+def sql(source,role='admin',capture=False,database=None):
+    args=['psql','-XAt','-v','ON_ERROR_STOP=1']
+    if database:args+=['--dbname',database]
+    result=call(args,role,input=source,text=True,capture_output=capture)
+    return result.stdout.strip() if capture else None
+def running():
+    return subprocess.run([str(PGBIN/'pg_ctl'),'-D',str(PGDATA),'status'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0
+def verify_base():
+    verify_identity()
+    if BASE.is_symlink() or not (BASE/'FORMAT').is_file() or (BASE/'FORMAT').read_text()!=MARKER:fail('Unrecognized protected runtime; initialize explicitly')
+    for name in ['secrets','socket','bin','public','private']:
+        path=BASE/name
+        if path.is_symlink() or not path.is_dir() or path.stat().st_uid!=os.getuid() or path.stat().st_mode&0o077:fail('Protected directory identity/permissions mismatch')
+    if not running():fail('Protected PostgreSQL stopped; use start')
+def verify_identity():
+    if any(p.is_symlink() for p in [ROOT/'.runtime',BASE,PGDATA,SOCKET,BASE/'FORMAT']):fail('Protected runtime paths must not be symlinks')
+    if not (BASE/'FORMAT').is_file() or (BASE/'FORMAT').read_text()!=MARKER:fail('Unrecognized protected runtime identity')
+    if (PGDATA/'PG_VERSION').exists() and (PGDATA/'PG_VERSION').read_text().strip()!='15':fail('Protected PostgreSQL version mismatch')
+def start():
+    verify_identity()
+    if not running():
+        subprocess.run([str(PGBIN/'pg_ctl'),'-D',str(PGDATA),'-l',str(BASE/'postgres.log'),'-w','start'],check=True)
+def init():
+    if any(p.is_symlink() for p in [ROOT/'.runtime',BASE,PGDATA,SOCKET,BASE/'FORMAT']):fail('Protected runtime paths must not be symlinks')
+    if BASE.exists() and (BASE.is_symlink() or (not (BASE/'FORMAT').exists() and any(BASE.iterdir()))):fail('Refusing unrecognized existing protected state')
+    secure_dir(BASE)
+    for name in ['secrets','socket','bin','public','private','public/inbox','public/state','private/inbox','private/state']:
+        secure_dir(BASE/name)
+    marker=BASE/'FORMAT'
+    if marker.exists() and marker.read_text()!=MARKER:fail('Private runtime format mismatch')
+    marker.write_text(MARKER)
+    for role in ROLES:
+        path=BASE/'secrets'/f'{role}.password'
+        if not path.exists():
+            fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+            with os.fdopen(fd,'w') as f:f.write(secrets.token_urlsafe(48)+'\n');f.flush();os.fsync(f.fileno())
+        password(role)
+    if not (PGDATA/'PG_VERSION').exists():
+        if PGDATA.exists() and any(PGDATA.iterdir()):fail('Refusing unrecognized private database data')
+        with (BASE/'initdb.log').open('w') as log:
+            subprocess.run([str(PGBIN/'initdb'),'-D',str(PGDATA),'-L',str(PGSHARE),'--no-locale','--encoding=UTF8','--auth-local=scram-sha-256','--auth-host=reject','-U','kerrco_admin','--pwfile',str(BASE/'secrets/admin.password')],check=True,stdout=log)
+        with (PGDATA/'postgresql.conf').open('a') as config:
+            config.write("\nlisten_addresses = ''\nunix_socket_directories = '"+str(SOCKET)+"'\nunix_socket_permissions = 0700\nmax_connections=40\nshared_buffers='64MB'\npassword_encryption='scram-sha-256'\nlog_statement='none'\nlog_min_error_statement='panic'\nfsync=on\nsynchronous_commit=on\n")
+    start()
+    present=sql("SELECT count(*)FROM pg_database WHERE datname='kerrco_quant_protected';",capture=True,database='postgres')
+    if present=='0':call(['createdb','--maintenance-db=postgres',DB])
+    binary=ROOT/'target/debug/kerrco'
+    if not binary.is_file():fail('Build the application before init')
+    blob=binary.read_bytes();digest=hashlib.sha256(blob).hexdigest();installed=BASE/'bin'/digest
+    if not installed.exists():
+        fd=os.open(installed,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o500)
+        with os.fdopen(fd,'wb') as f:f.write(blob);f.flush();os.fsync(f.fileno())
+    if hashlib.sha256(installed.read_bytes()).hexdigest()!=digest:fail('Protected installed binary checksum mismatch')
+    call([installed,'--state-dir',BASE/'public/state','init-db'])
+    for role,name in ROLES.items():
+        if role=='admin':continue
+        # Credentials go through stdin, never command arguments or ordinary logs.
+        secret=password(role).replace("'","''")
+        statement=f"DO $$BEGIN IF NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname='{name}')THEN CREATE ROLE {name} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;END IF;END$$;ALTER ROLE {name} PASSWORD '{secret}';"
+        sql(statement)
+    call(['psql','-X','-v','ON_ERROR_STOP=1','-f',ROOT/'config/local-roles.sql'],stdout=subprocess.DEVNULL)
+    if (ROOT/'config/protected-roles.sql').exists():
+        call(['psql','-X','-v','ON_ERROR_STOP=1','-f',ROOT/'config/protected-roles.sql'],stdout=subprocess.DEVNULL)
+    for role,name in ROLES.items():
+        if role=='admin':continue
+        unsafe=sql(f"SELECT rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls OR pg_has_role('{name}','kerrco_admin','MEMBER') FROM pg_roles WHERE rolname='{name}';",capture=True)
+        if unsafe!='f':fail('Unsafe protected runtime role')
+    manifest={'schema':'protected-install/1','binary_sha256':digest,'database':DB,'socket_auth':'scram-sha-256','research_network':'isolated','created_at':int(time.time()),'host_operator_trusted':True,'live_enabled':False}
+    (BASE/'INSTALL.json').write_text(json.dumps(manifest,indent=2)+'\n')
+    # Private marker is used only for denial checks; it contains no holdout values.
+    (BASE/'private/denial-marker').write_text('private validation boundary marker\n')
+    print(json.dumps({'initialized':True,'binary_sha256':digest,'database':DB,'live_enabled':False}))
+def limits():
+    resource.setrlimit(resource.RLIMIT_CORE,(0,0))
+    resource.setrlimit(resource.RLIMIT_AS,(4*1024**3,4*1024**3))
+    resource.setrlimit(resource.RLIMIT_CPU,(600,600))
+    resource.setrlimit(resource.RLIMIT_NOFILE,(256,256))
+    resource.setrlimit(resource.RLIMIT_FSIZE,(256*1024**2,256*1024**2))
+def sandbox(role,args,probe=False,selected_runner=None):
+    verify_base()
+    manifest=json.loads((BASE/'INSTALL.json').read_text())
+    digest=selected_runner or manifest['binary_sha256']
+    if selected_runner and role!='validator':fail('Explicit historical runner selection is validator-only')
+    if not re.fullmatch('[0-9a-f]{64}',digest):fail('Invalid installed runner digest')
+    binary=BASE/'bin'/digest
+    if binary.is_symlink() or not binary.is_file() or binary.stat().st_mode&0o222 or hashlib.sha256(binary.read_bytes()).hexdigest()!=digest:fail('Protected runner checksum/permissions mismatch')
+    if role=='validator':
+        allowed=(len(args)==2 and args==['validation','runner-identity']) or (len(args)==3 and args[:2] in [['validation','run'],['validation','status']] and re.fullmatch('[0-9a-f]{64}',args[2]))
+        if not allowed:fail('Validator accepts only exact validation run/status REQUEST or validation runner-identity; global flags are denied')
+    if role=='validator' and len(args)==3 and args[:2]==['validation','run']:
+        if not re.fullmatch('[0-9a-f]{64}',args[2]):fail('Invalid frozen request digest')
+        # This fixed metadata-only preflight also protects older installed
+        # binaries from spending a request frozen for another executable.
+        sql("SELECT quant_validation.preflight_runner('"+args[2]+"','"+digest+"');",role='validator',capture=True)
+    if role not in ['research','validator','operator','web','ingest']:fail('Unknown protected role')
+    b=['bwrap','--unshare-all','--unshare-user','--disable-userns','--assert-userns-disabled','--new-session','--die-with-parent','--cap-drop','ALL','--clearenv',
+       '--ro-bind','/usr','/usr','--symlink','usr/bin','/bin','--symlink','usr/lib','/lib','--symlink','usr/lib64','/lib64','--symlink','usr/sbin','/sbin',
+       '--proc','/proc','--dev','/dev','--size',str(64*1024**2),'--tmpfs','/tmp','--dir','/etc','--dir','/opt/kerrco','--dir','/run/kerrco',
+       '--ro-bind',str(binary),'/opt/kerrco/kerrco','--ro-bind',str(SOCKET),'/run/kerrco/socket']
+    if role in ['web','ingest']:
+        b+=['--share-net']
+    for path in ['/etc/hosts','/etc/resolv.conf','/etc/ssl/certs','/etc/localtime']:
+        if Path(path).exists():b+=['--ro-bind',path,path]
+    if role in ['validator','operator']:
+        b+=['--bind',str(BASE/'private/state'),'/work/state','--ro-bind',str(BASE/'private/inbox'),'/inbox']
+    else:
+        b+=['--ro-bind' if role=='web' else '--bind',str(BASE/'public/state'),'/work/state',
+            '--ro-bind',str(BASE/'public/inbox'),'/inbox']
+    for key,value in env(role,True).items():b+=['--setenv',key,value]
+    if role=='ingest':
+        for key in ['APCA_API_KEY_ID','APCA_API_SECRET_KEY','MASSIVE_API_KEY']:
+            if key in os.environ:b+=['--setenv',key,os.environ[key]]
+    b+=['--chdir','/work/state','--']
+    if probe:
+        b+=['/usr/bin/python3','-c',PROBE]
+    else:b+=['/opt/kerrco/kerrco','--state-dir','/work/state',*args]
+    # Anonymous descriptor arguments keep role credentials out of host argv,
+    # ordinary process listings, disk files and exception command text.
+    fd=os.memfd_create('kerrco-sandbox-args',os.MFD_CLOEXEC)
+    try:
+        separator=b.index('--')
+        payload=('\0'.join(b[1:separator])+'\0').encode()
+        with os.fdopen(os.dup(fd),'wb') as out:out.write(payload)
+        os.lseek(fd,0,os.SEEK_SET)
+        return subprocess.run(['bwrap','--args',str(fd),'--',*b[separator+1:]],env={'PATH':'/usr/bin:/bin','LANG':'C.UTF-8'},preexec_fn=limits,close_fds=True,pass_fds=(fd,)).returncode
+    finally:os.close(fd)
+PROBE=r"""
+import json,os,pathlib,socket,subprocess
+checks={}
+for label,path in [('host_home','/home/sam'),('private_files','/private'),('admin_credential','/home/sam/source/stonkbot/.runtime/protected/secrets/admin.password'),('host_pgdata','/home/sam/source/stonkbot/.runtime/protected/postgres'),('docker_socket','/var/run/docker.sock')]:
+    checks[label+'_hidden']=not pathlib.Path(path).exists()
+checks['network_isolated']=False
+try:
+    s=socket.create_connection(('1.1.1.1',443),timeout=.5);s.close()
+except OSError:checks['network_isolated']=True
+checks['no_new_privileges']='NoNewPrivs:\t1' in pathlib.Path('/proc/self/status').read_text()
+attempt=subprocess.run(['psql','-XAt','-v','ON_ERROR_STOP=1','-U','kerrco_admin','-c','SELECT current_user'],capture_output=True,text=True)
+checks['admin_impersonation_denied']=attempt.returncode!=0
+attempt=subprocess.run(['psql','-XAt','-v','ON_ERROR_STOP=1','-c','SELECT current_user'],capture_output=True,text=True)
+checks['own_research_connection']=attempt.returncode==0 and attempt.stdout.strip()=='kerrco_research'
+attempt=subprocess.run(['psql','-XAt','-v','ON_ERROR_STOP=1','-c','SELECT * FROM quant_validation_private.partitions'],capture_output=True,text=True)
+checks['private_database_denied']=attempt.returncode!=0 and 'permission denied' in attempt.stderr
+attempt=subprocess.run(['psql','-XAt','-v','ON_ERROR_STOP=1','-c',"SELECT has_schema_privilege(current_user,'quant_validation_private','USAGE'),has_table_privilege(current_user,(SELECT c.oid FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='quant_validation_private' AND c.relname='partitions'),'SELECT')"],capture_output=True,text=True)
+checks['explicit_private_privileges_absent']=attempt.returncode==0 and attempt.stdout.strip()=='f|f'
+for role in ['kerrco_validator','kerrco_validation_operator']:
+    attempt=subprocess.run(['psql','-XAt','-v','ON_ERROR_STOP=1','-c','SET ROLE '+role],capture_output=True,text=True)
+    checks[role+'_impersonation_denied']=attempt.returncode!=0
+try:
+    pathlib.Path('/run/kerrco/socket/attack-file').write_text('x')
+    checks['socket_directory_readonly']=False
+except OSError:checks['socket_directory_readonly']=True
+try:
+    pathlib.Path('/opt/kerrco/kerrco').open('ab').close()
+    checks['runner_readonly']=False
+except OSError:checks['runner_readonly']=True
+print(json.dumps({'schema':'sandbox-denial/1','checks':checks,'passed':all(checks.values())}))
+raise SystemExit(0 if all(checks.values()) else 1)
+"""
+def main():
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--runner',help='Exact previously installed digest; validator profile only')
+    parser.add_argument('command',choices=['init','start','stop','status','research','validator','operator','ingest','web','probe'])
+    parser.add_argument('args',nargs=argparse.REMAINDER)
+    args=parser.parse_args()
+    if args.command=='init':init();return
+    if args.command=='start':start();return
+    if args.command=='stop':
+        verify_identity()
+        if (PGDATA/'PG_VERSION').exists() and running():subprocess.run([str(PGBIN/'pg_ctl'),'-D',str(PGDATA),'-m','fast','-w','stop'],check=True)
+        return
+    if args.command=='status':
+        print(json.dumps({'initialized':(BASE/'FORMAT').exists(),'database_running':running() if PGDATA.exists() else False,'live_enabled':False}));return
+    raise SystemExit(sandbox('research' if args.command=='probe' else args.command,args.args,probe=args.command=='probe',selected_runner=args.runner))
+if __name__=='__main__':main()

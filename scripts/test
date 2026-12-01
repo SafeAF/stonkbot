@@ -7,9 +7,13 @@ cargo clippy --workspace --all-targets --locked --offline -- -D warnings
 cargo test --workspace --locked --offline
 KERRCO_PROFILE=test scripts/kerrco-local db-start
 export KERRCO_TEST_DATABASE_URL="postgresql://kerrco_admin@localhost/kerrco_quant_test?host=$ROOT/.runtime/test/socket"
-cargo test -p quant-app --test postgres --locked --offline -- --ignored --nocapture --test-threads=1
+cargo test --workspace --locked --offline -- --ignored --nocapture --test-threads=1
 psql "$KERRCO_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f config/local-roles.sql >/dev/null
 scripts/check-permissions
 cargo build --workspace --locked --offline
 python3 tests/reference/check_statistics.py
+python3 tests/portfolio_reference.py
 scripts/smoke
+scripts/kerrco-protected init
+scripts/kerrco-protected probe
+scripts/test-protected

@@ -1,8 +1,11 @@
 #![forbid(unsafe_code)]
+mod feeds;
+mod portfolio_cli;
 mod service;
 mod store;
+mod validation_cli;
 mod web;
-use anyhow::{bail, Result};
+use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
 use quant_core::{
     data::{parse_date, Bar, DatasetInput, Frequency, LicenseDeclaration},
@@ -29,6 +32,20 @@ struct Args {
 }
 #[derive(Subcommand)]
 enum Command {
+    Portfolio {
+        #[command(subcommand)]
+        command: portfolio_cli::Command,
+    },
+    Validation {
+        #[command(subcommand)]
+        command: validation_cli::Command,
+    },
+    FeedAcquire {
+        request: PathBuf,
+    },
+    FeedRegister {
+        request: PathBuf,
+    },
     Stats {
         #[arg(long)]
         input: PathBuf,
@@ -273,12 +290,31 @@ async fn main() {
 }
 async fn execute() -> Result<()> {
     let args = Args::parse();
+    if let Command::Portfolio {
+        command: portfolio_cli::Command::Allocate { input },
+    } = &args.command
+    {
+        let request: quant_core::portfolio::AllocationRequest = store::json(&read_bounded(input)?)?;
+        let proposal = quant_core::portfolio::allocate(&request).map_err(anyhow::Error::msg)?;
+        println!("{}", serde_json::to_string_pretty(&proposal)?);
+        return Ok(());
+    }
     if let Command::Fixture { output } = &args.command {
         return fixture(output);
     }
     if let Command::VerifyBackup { source } = &args.command {
         Store::verify_backup(source)?;
         println!("backup checksums verified");
+        return Ok(());
+    }
+    if let Command::Validation { command } = args.command {
+        let url = args
+            .database_url
+            .or_else(|| std::env::var("KERRCO_DATABASE_URL").ok());
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&validation_cli::execute(command, url).await?)?
+        );
         return Ok(());
     }
     if let Command::Stats { input } = &args.command {
@@ -316,7 +352,11 @@ async fn execute() -> Result<()> {
         );
         return Ok(());
     }
-    let store = Store::open(&args.state_dir)?;
+    let store = if matches!(&args.command, Command::Serve { .. }) {
+        Store::open_readonly(&args.state_dir)?
+    } else {
+        Store::open(&args.state_dir)?
+    };
     if let Command::Backup { destination } = &args.command {
         store.backup(destination)?;
         println!("artifact backup complete; database backup is a separate required step");
@@ -325,6 +365,44 @@ async fn execute() -> Result<()> {
     let url=args.database_url.or_else(||std::env::var("KERRCO_DATABASE_URL").ok()).ok_or_else(||anyhow::anyhow!("set KERRCO_DATABASE_URL to the dedicated local kerrco_ database, or use scripts/kerrco-local"))?;
     let s = Service::new(store, &url).await?;
     match args.command {
+        Command::FeedRegister { request } => {
+            let request: feeds::FeedRequest = store::json(&read_bounded(&request)?)?;
+            println!(
+                "{}",
+                json!({"acquisition":feeds::register(s.registry.pool(),&request).await?,"state":"registered","provider_requests":0})
+            );
+        }
+        Command::Portfolio { command } => println!(
+            "{}",
+            serde_json::to_string_pretty(&portfolio_cli::execute(command, &s).await?)?
+        ),
+        Command::FeedAcquire { request } => {
+            let request: feeds::FeedRequest = store::json(&read_bounded(&request)?)?;
+            request.validate(store::now())?;
+            let credentials = match request.provider {
+                feeds::Provider::Alpaca => feeds::Credentials::alpaca(
+                    std::env::var("APCA_API_KEY_ID")
+                        .context("configure APCA_API_KEY_ID locally")?,
+                    std::env::var("APCA_API_SECRET_KEY")
+                        .context("configure APCA_API_SECRET_KEY locally")?,
+                )?,
+                feeds::Provider::Massive => feeds::Credentials::massive(
+                    std::env::var("MASSIVE_API_KEY")
+                        .context("configure MASSIVE_API_KEY locally")?,
+                )?,
+            };
+            let mut transport = feeds::HttpsTransport::new(credentials)?;
+            let output =
+                feeds::acquire(s.registry.pool(), &s.store, &request, &mut transport).await?;
+            let input = feeds::input(&s.store, &output)?;
+            let dataset = s
+                .import(&quant_core::identity::canonical(&input).map_err(anyhow::Error::msg)?)
+                .await?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&json!({"dataset":dataset,"acquisition":output}))?
+            );
+        }
         Command::AuditData { dataset, calendar } => {
             let raw = read_bounded(&calendar)?;
             let calendar: quant_core::calendar::Calendar = store::json(&raw)?;
@@ -553,6 +631,7 @@ async fn execute() -> Result<()> {
         Command::Stats { .. }
         | Command::Fixture { .. }
         | Command::Backup { .. }
+        | Command::Validation { .. }
         | Command::VerifyBackup { .. } => {
             unreachable!()
         }

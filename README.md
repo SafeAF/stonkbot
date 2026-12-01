@@ -1,14 +1,14 @@
 # Kerrco Quant
 
-A local, reproducible quantitative research workbench in Rust. It imports immutable OHLCV snapshots, evaluates a typed strategy language, runs conservative historical simulations, records every executed attempt, runs bounded research jobs without an LLM, and serves a read-only operator interface.
+A local quantitative research platform in Rust with authenticated Alpaca/Massive data adapters, protected once-only confirmation, and durable multi-sleeve internal-paper portfolio management. It retains immutable data and execution evidence and serves a read-only operator interface.
 
-**This is an implemented research foundation, not a qualified trading platform.** All included market histories are explicitly synthetic. Reports cannot promote strategies or authorize capital. No model provider, market-data API, or brokerage endpoint is connected.
+**Live routing remains disabled.** Included histories and verification campaigns are synthetic. Free-tier Alpaca Basic/IEX is the default example, with Massive Basic as an alternative. Real-data adapters require locally configured credentials and explicit rights/entitlement declarations; no authenticated provider request or trade has been made. Protected reports can express only a separately reviewed conditional research claim and never authorize capital.
 
 The [architecture and phased plan](docs/planning/README.md), [implementation status](docs/implementation/STATUS.md), and [local operations guide](docs/operations/LOCAL.md) distinguish working features from unimplemented and unqualified gates.
 
 ## Run locally
 
-Debian prerequisites: Rust/Cargo 1.89 or newer; PostgreSQL 15 client tools; `dpkg-deb`, `apt-get`, `prlimit`; Python 3 with NumPy/SciPy for independent verification.
+Debian prerequisites: Rust/Cargo 1.89 or newer; PostgreSQL 15 client tools; `dpkg-deb`, `apt-get`, `prlimit`; Python 3 with NumPy/SciPy for independent verification; bubblewrap and enabled unprivileged user namespaces for protected validation.
 
 ```bash
 scripts/bootstrap-local-deps
@@ -42,6 +42,23 @@ scripts/kerrco-local stop
 ```
 
 The background worker has finite job, CPU, address-space and file-descriptor limits. It only consumes explicitly registered jobs. It does not invent an endless parameter search.
+
+## Data, protected validation and portfolios
+
+See [feed contracts](docs/implementation/FEEDS.md), [protected operations](docs/operations/PROTECTED.md), and [portfolio management](docs/implementation/PORTFOLIO.md).
+
+```bash
+scripts/kerrco-local run feed-register config/examples/alpaca-feed.json
+# Configure provider credentials locally before explicitly acquiring data:
+scripts/kerrco-local run feed-acquire config/examples/alpaca-feed.json
+scripts/kerrco-local run portfolio create config/examples/paper-portfolio.json
+scripts/kerrco-local run portfolio list
+# Independent protected profile, actual SCRAM + namespace isolation:
+scripts/kerrco-protected init
+scripts/kerrco-protected probe
+```
+
+The example feed declaration deliberately fails validation: replace its false rights permissions, dates and zero expiry with your actual reviewed entitlement before either feed command. Acquired action snapshots do not certify an action-free history; unknown/action-dependent datasets remain blocked from replay. Portfolio events operate only on internal hypothetical capital.
 
 ## Verify
 

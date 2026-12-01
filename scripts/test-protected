@@ -1,0 +1,271 @@
+#!/usr/bin/env python3
+"""Actual SCRAM + bubblewrap + trusted sealed replay acceptance checks.
+Uses generated synthetic software fixtures only; never approves calibration.
+Run after scripts/kerrco-protected init has installed the current binary.
+"""
+import copy
+import datetime
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import uuid
+
+ROOT = Path(__file__).resolve().parent.parent
+BASE = ROOT / '.runtime/protected'
+LAUNCHER = ROOT / 'scripts/kerrco-protected'
+NONCE = uuid.uuid4().hex
+PUBLIC = BASE / 'public/inbox' / ('confirmation-test-' + NONCE)
+PRIVATE = BASE / 'private/inbox' / ('confirmation-test-' + NONCE)
+LOGS = BASE / 'private/state' / ('confirmation-test-' + NONCE)
+
+
+def canonical(value):
+    return json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=False,
+                      allow_nan=False).encode()
+
+
+def identity(domain, value):
+    return hashlib.sha256(domain.encode() + b'\0' + canonical(value)).hexdigest()
+
+
+def digest(tag):
+    return identity('protected-software-test/1', [NONCE, tag])
+
+
+def write(directory, name, value):
+    path = directory / (name + '.json')
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, 'w') as out:
+        json.dump(value, out, indent=2, allow_nan=False)
+        out.write('\n')
+    return '/inbox/' + directory.name + '/' + path.name
+
+
+def call(role, *args, success=True, runner=None, prefix=()):
+    selection = ['--runner', runner] if runner else []
+    result = subprocess.run([str(LAUNCHER), *selection, role, *prefix, 'validation', *args],
+                            capture_output=True, text=True, timeout=60)
+    # Never print arbitrary protected-runner errors or hidden payloads. Failed
+    # assertions retain diagnostics only in the private operator-owned tree.
+    if (result.returncode == 0) != success:
+        log = LOGS / ('failure-' + uuid.uuid4().hex + '.log')
+        log.write_text(result.stdout + '\n' + result.stderr)
+        os.chmod(log, 0o600)
+        raise AssertionError('protected command outcome differed; private diagnostic log retained')
+    if not success:
+        return None
+    try:
+        return json.loads(result.stdout)
+    except json.JSONDecodeError as error:
+        raise AssertionError('protected command did not return its fixed JSON envelope') from error
+
+
+def shifted_fixture(index):
+    data = json.loads((ROOT / 'tests/fixtures/reference-dataset.json').read_text())
+    calendar = json.loads((ROOT / 'tests/fixtures/calendar.json').read_text())
+    data['corporate_action_basis'] = 'synthetic_no_actions'
+    data['price_adjustment'] = 'unadjusted'
+    marker = 'PRIVATE_SYNTHETIC_MARKER_' + NONCE + '_' + str(index)
+    data['license']['reference'] = marker
+    calendar['license']['reference'] = marker
+    data['calendar_reference'] = 'protected synthetic fixture ' + str(index)
+    offset = 120 * index
+    for bar in data['bars']:
+        for key in ['start', 'end', 'available_at']:
+            bar[key] += offset * 86400
+        bar['session'] = (datetime.date.fromisoformat(bar['session'])
+                          + datetime.timedelta(days=offset)).isoformat()
+        for key in ['open', 'high', 'low', 'close']:
+            bar[key] = str(int(bar[key]) + 100 + index * 10)
+    for session in calendar['sessions']:
+        session['date'] = (datetime.date.fromisoformat(session['date'])
+                           + datetime.timedelta(days=offset)).isoformat()
+        session['open'] += offset * 86400
+        session['close'] += offset * 86400
+    return data, calendar, marker
+
+
+def main():
+    assert (BASE / 'INSTALL.json').is_file(), 'initialize the protected runtime first'
+    os.umask(0o077)
+    for directory in [PUBLIC, PRIVATE, LOGS]:
+        directory.mkdir(mode=0o700)
+    probe = subprocess.run([str(LAUNCHER), 'probe'], capture_output=True, text=True,
+                           timeout=60)
+    assert probe.returncode == 0, 'actual research filesystem/network/database denial probe failed'
+    evidence = json.loads(probe.stdout)
+    assert evidence['passed'] is True
+    runner = call('research', 'runner-identity')['runner_id']
+    historical_runners = sorted(path.name for path in (BASE / 'bin').iterdir()
+                                if len(path.name) == 64 and path.name != runner
+                                and all(c in '0123456789abcdef' for c in path.name))
+    baseline = json.loads((ROOT / 'tests/fixtures/buy-hold.json').read_text())
+    candidate = json.loads((ROOT / 'tests/fixtures/trend.json').read_text())
+    execution = {'initial_cash': '10000', 'spread_bps': 2, 'slippage_bps': 5,
+                 'fee': '0.01', 'max_participation_bps': 100,
+                 'risk': {'max_gross_bps': 10000, 'max_position_bps': 10000,
+                          'max_order_micros': '1000000000000', 'max_orders': 10000,
+                          'allow_leveraged': False}}
+    sid = identity('strategy/1', candidate)
+    eid = identity('execution/1', execution)
+    cid = identity('confirmation-candidate/1', [sid, eid])
+    policy = {'schema': 'finite-family-confirmation/1',
+              'estimand': 'mean paired net simple return', 'sampling_interval': 'daily',
+              'benchmark_id': identity('strategy/1', baseline), 'minimum_effect': 0.0001,
+              'family_wise_error': 0.05, 'confidence': 0.95,
+              'minimum_observations': 20, 'maximum_candidates': 1,
+              'bootstrap_replicates': 199, 'expected_block_length': 3.0, 'seed': 7,
+              'assumptions': 'synthetic software fixture only; no independent market inference; fixture ' + NONCE,
+              'block_length_justification': 'precommitted software test diagnostic; no calibration',
+              'calibration_evidence_id': None, 'disclosure_schema': 'coarse-confirmation/1'}
+    policy_path = write(PUBLIC, 'policy', policy)
+    policy_id = call('research', 'propose-policy', policy_path)['policy']
+    assert policy_id == identity('confirmation-policy/1', policy)
+    review = digest('explicit-synthetic-software-review-no-scientific-approval')
+    call('research', 'approve-policy', policy_id, review, success=False)
+    call('validator', 'approve-policy', policy_id, review, success=False)
+    call('operator', 'approve-policy', policy_id, review)
+    first_family = None
+    first_cohort = digest('cohort-first')
+    first_partition = None
+    first_request = None
+    first_report = None
+    completed_family_ids = []
+    markers = []
+    outcomes = []
+    for index in range(6):
+        # Case 1 intentionally shares the exact family but uses a disjoint
+        # synthetic period. Case 2 aliases case 0's exact overlapping source.
+        fixture_index = 0 if index == 2 else index
+        data, calendar, marker = shifted_fixture(fixture_index)
+        markers.append(marker)
+        family = {'schema': 'confirmation-family/1',
+                  'trial_manifest_id': digest('trials-' + str(index)),
+                  'external_history_id': digest('external-history-declared-public-synthetic'),
+                  'related_family_ids': [first_family] if index == 5 else [],
+                  'information_family_description': 'Synthetic operational family ' + NONCE + str(index)}
+        if index == 1:
+            family = copy.deepcopy(first_family_definition)
+        fid = call('operator', 'register-family', write(PRIVATE, 'family-' + str(index), family))['family']
+        if index == 0:
+            first_family = fid
+            first_family_definition = copy.deepcopy(family)
+        local_cid = cid if index != 3 else digest('mismatched-sealed-candidate')
+        bundle = {'schema': 'sealed-replay-bundle/1', 'dataset': data, 'calendar': calendar,
+                  'benchmark': {'strategy': baseline, 'execution': execution},
+                  'candidates': {local_cid: {'strategy': candidate, 'execution': execution}}}
+        partition = {'schema': 'private-confirmation-partition/1',
+                     'cohort_id': first_cohort if index in [0, 2] else digest('cohort-' + str(index)),
+                     'source_snapshot_id': identity('sealed-dataset-input/1', data),
+                     'previous_exposure_attestation': 'Already public deterministic synthetic observations; software denial test only',
+                     'private_payload': bundle}
+        pid = call('operator', 'register-partition', write(PRIVATE, 'partition-' + str(index), partition))['partition']
+        if index == 0:
+            first_partition = pid
+        if index == 2:
+            call('operator', 'register-alias', 'synthetic-alias-' + NONCE, first_partition)
+        request = {'schema': 'frozen-confirmation/1', 'family_id': fid, 'partition_id': pid,
+                   'policy_id': policy_id, 'runner_id': runner,
+                   'search_manifest_id': family['trial_manifest_id'],
+                   'declared_external_history_id': family['external_history_id'],
+                   'candidates': [{'candidate_id': local_cid,
+                                   'strategy_id': sid if index != 3 else digest('wrong-frozen-strategy'),
+                                   'execution_id': eid}]}
+        rid = call('research', 'submit', write(PUBLIC, 'request-' + str(index), request))['request']
+        assert rid == identity('frozen-confirmation/1', request)
+        reviewed = call('operator', 'review-request', rid)
+        assert 'private_payload' not in reviewed and 'dataset' not in reviewed
+        call('research', 'approve-request', rid, review, success=False)
+        call('research', 'run', rid, success=False)
+        call('operator', 'run', rid, success=False)
+        call('operator', 'approve-request', rid, review)
+        if index == 0 and historical_runners:
+            call('validator', 'run', rid, runner=historical_runners[0], success=False)
+            assert call('research', 'status', rid)['state'] == 'awaiting_disclosure'
+            call('validator', 'run', rid, runner=historical_runners[0], success=False,
+                 prefix=('--database-url', 'postgresql://kerrco_validator@localhost/kerrco_quant_protected?host=/run/kerrco/socket'))
+            assert call('research', 'status', rid)['state'] == 'awaiting_disclosure'
+            outcomes.append('historical_runner_mismatch_denied_before_disclosure')
+            outcomes.append('historical_runner_global_flag_bypass_denied_before_disclosure')
+        if index == 4:
+            call('operator', 'cancel', rid, 'synthetic cancellation test before disclosure')
+            call('validator', 'run', rid, success=False)
+            assert call('research', 'status', rid)['state'] == 'cancelled'
+            outcomes.append('cancellation_denied')
+        elif index in [1, 2, 5]:
+            call('validator', 'run', rid, success=False)
+            outcomes.append('spent_family_cohort_or_lineage_denied')
+        else:
+            report = call('validator', 'run', rid)
+            expected = 'INVALID' if index == 3 else 'INCONCLUSIVE'
+            historical = report['historical_report']
+            assert historical['outcome'] == expected
+            assert historical['live_eligible'] is False
+            assert historical['qualified_for_bounded_research_claim'] is False
+            assert historical['calibration_qualified'] is False
+            assert report['current_review']['review_required'] is False
+            assert report['current_review']['effective_qualified_for_bounded_research_claim'] is False
+            assert 'diagnostics' not in historical
+            assert marker not in json.dumps(report)
+            assert call('validator', 'run', rid) == report
+            assert call('research', 'status', rid)['report'] == report
+            if index == 0:
+                first_request = rid
+                first_report = copy.deepcopy(report)
+                call('operator', 'cancel', rid, 'cannot cancel completed', success=False)
+            completed_family_ids.append(fid)
+            outcomes.append(expected)
+    assert first_request is not None
+    # A daily frequency tag alone cannot make asynchronous multi-asset delivery
+    # a daily return sample. The fixed protected runner refuses that contract.
+    asynchronous_data, asynchronous_calendar, asynchronous_marker = shifted_fixture(6)
+    asynchronous_data['bars'][0]['available_at'] += 1
+    asynchronous_partition = {
+        'schema': 'private-confirmation-partition/1',
+        'cohort_id': digest('asynchronous-rejected-cohort'),
+        'source_snapshot_id': identity('sealed-dataset-input/1', asynchronous_data),
+        'previous_exposure_attestation': 'synthetic asynchronous sampling rejection only',
+        'private_payload': {'schema': 'sealed-replay-bundle/1',
+                            'dataset': asynchronous_data,
+                            'calendar': asynchronous_calendar,
+                            'benchmark': {'strategy': baseline, 'execution': execution},
+                            'candidates': {cid: {'strategy': candidate, 'execution': execution}}}}
+    call('operator', 'register-partition',
+         write(PRIVATE, 'asynchronous-partition-rejected', asynchronous_partition),
+         success=False)
+    markers.append(asynchronous_marker)
+    outcomes.append('asynchronous_daily_sampling_rejected')
+    # New independent lineage review can invalidate the current interpretation
+    # of multiple already-spent families, without mutating a historical report.
+    late_family = {'schema': 'confirmation-family/1',
+                   'trial_manifest_id': digest('late-connected-study'),
+                   'external_history_id': digest('late-independent-history-review'),
+                   'related_family_ids': sorted(completed_family_ids),
+                   'information_family_description': 'Late synthetic review joins previously consumed studies ' + NONCE}
+    call('operator', 'register-family', write(PRIVATE, 'late-family-review', late_family))
+    held = call('research', 'status', first_request)
+    assert held['report']['historical_report'] == first_report['historical_report']
+    assert held['current_review']['review_required'] is True
+    assert held['current_review']['effective_qualified_for_bounded_research_claim'] is False
+    assert held['report']['current_review'] == held['current_review']
+    assert call('validator', 'run', first_request) == held['report']
+    outcomes.append('late_lineage_review_holds_cached_historical_report')
+    # Inboxes and public artifacts contain only references. A hidden provenance
+    # marker and the sealed bar payload must never be materialized there.
+    for path in (BASE / 'public').rglob('*'):
+        if path.is_file():
+            content = path.read_bytes()
+            assert all(marker.encode() not in content for marker in markers), 'private source leaked to public artifact tree'
+    receipt = {'schema': 'protected-software-check/1', 'nonce': NONCE,
+               'runner_id': runner, 'actual_scram_and_bubblewrap': True,
+               'historical_runner_available_and_checked': bool(historical_runners),
+               'checks': outcomes, 'passed': True, 'scientific_calibration_qualified': False,
+               'market_claim_qualified': False, 'live_eligible': False}
+    (LOGS / 'receipt.json').write_text(json.dumps(receipt, indent=2) + '\n')
+    print(json.dumps(receipt))
+
+
+if __name__ == '__main__':
+    main()

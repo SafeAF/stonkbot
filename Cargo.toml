@@ -18,7 +18,18 @@ axum = "=0.8.9"
 sqlx = { version = "=0.8.6", default-features = false, features = ["runtime-tokio", "tls-rustls-ring", "postgres", "json"] }
 clap = { version = "=4.5.43", features = ["derive"] }
 parquet = { version = "=56.0.0", default-features = false, features = ["snap"] }
+reqwest = { version = "=0.12.22", default-features = false, features = ["rustls-tls", "json", "stream"] }
+chrono = { version = "=0.4.45", default-features = false, features = ["std", "serde"] }
+chrono-tz = "=0.10.4"
 
 [profile.release]
 overflow-checks = true
 lto = "thin"
+
+# Keep exact executable hashing practical for repeated local CLI invocations.
+[profile.dev.package.sha2]
+opt-level = 3
+[profile.dev.package.digest]
+opt-level = 3
+[profile.dev.package.block-buffer]
+opt-level = 3

@@ -1,0 +1,14 @@
+{
+  "schema": "canonical-local-verification/2",
+  "command": "scripts/test",
+  "started_at": "2026-12-01T21:49:04.124873+00:00",
+  "ended_at": "2026-12-01T21:50:59.136753+00:00",
+  "exit_code": 0,
+  "source_manifest_sha256": "490a9320acad4892008a394d825b5f89c233a623643fc797e6f77b5d919ac8d2",
+  "log_sha256": "c35e0cfc90f8b5dd064ccb5236dc86f0685a007d6b2163608245d108fb090070",
+  "binary_sha256": "a9a7083aa6082295fe4a50f8ecba8848b088fb33c3ef7b517dec1fde172951d2",
+  "real_provider_calls": 0,
+  "broker_calls": 0,
+  "scientific_calibration_qualified": false,
+  "live_enabled": false
+}

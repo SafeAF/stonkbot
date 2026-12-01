@@ -137,6 +137,24 @@ pub struct Store {
     pub root: PathBuf,
 }
 impl Store {
+    pub fn open_readonly(root: &Path) -> Result<Self> {
+        let meta = fs::symlink_metadata(root)?;
+        if meta.file_type().is_symlink() || !meta.is_dir() {
+            bail!("read-only store root must be a real directory");
+        }
+        if read_bounded(&root.join("FORMAT"))? != b"kerrco-state/1\n" {
+            bail!("unrecognized read-only store format");
+        }
+        for kind in ["objects", "datasets", "results", "reports"] {
+            let meta = fs::symlink_metadata(root.join(kind))?;
+            if meta.file_type().is_symlink() || !meta.is_dir() {
+                bail!("read-only store namespace must be a real directory");
+            }
+        }
+        Ok(Self {
+            root: root.canonicalize()?,
+        })
+    }
     pub fn open(root: &Path) -> Result<Self> {
         if let Ok(m) = fs::symlink_metadata(root) {
             if !m.is_dir() || m.file_type().is_symlink() {

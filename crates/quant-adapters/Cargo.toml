@@ -19,3 +19,6 @@ axum.workspace = true
 clap.workspace = true
 parquet.workspace = true
 sqlx.workspace = true
+reqwest.workspace = true
+chrono.workspace = true
+chrono-tz.workspace = true

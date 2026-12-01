@@ -8,6 +8,13 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../../../migrations/research/0002_attempt_ownership.sql"),
     include_str!("../../../migrations/research/0003_knowledge.sql"),
     include_str!("../../../migrations/research/0004_read_models.sql"),
+    include_str!("../../../migrations/research/0005_ingestion.sql"),
+    include_str!("../../../migrations/research/0006_validation.sql"),
+    include_str!("../../../migrations/research/0007_portfolio.sql"),
+    include_str!("../../../migrations/research/0008_read_models_v2.sql"),
+    include_str!("../../../migrations/research/0009_validation_lineage.sql"),
+    include_str!("../../../migrations/research/0010_feed_quotas.sql"),
+    include_str!("../../../migrations/research/0011_validation_lineage_review.sql"),
 ];
 #[derive(Clone)]
 pub struct Registry {

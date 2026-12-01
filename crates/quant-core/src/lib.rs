@@ -11,4 +11,6 @@ pub mod research;
 
 pub mod calendar;
 
+pub mod confirmation;
+pub mod portfolio;
 pub mod validation;
