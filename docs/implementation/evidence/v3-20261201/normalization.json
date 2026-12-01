@@ -1,0 +1,48 @@
+{
+  "all_public_store_file_hashes_unchanged": true,
+  "audits": [
+    {
+      "acquisition_id": "87e054676d0ce922045ec2242ae40b9c369c6bcecdcd9c2f72afda062cf3aec3",
+      "action_records": 0,
+      "calendar_hash": "e0a3efd4b6fcd3c373eb9be4051f6880fa401bbb2d29b9122eb489e6e6138db1",
+      "input_hash": "9b4a87419b97fa1e60b95a161687f22586f0c96a75cb3f96ea76f8fdcfdd8ac1",
+      "network_requests": 0,
+      "normalization_unchanged": true,
+      "observed_bars": 5,
+      "provenance_hash": "a032d4c202e2cb71c484cd473b5da965401380b931e11689b3eee51166abd64d",
+      "qualified": false,
+      "schema": "feed-normalization-verification/1",
+      "source_pages": 3
+    },
+    {
+      "acquisition_id": "b4e20dc09d1511f6500257745adb8cb9e9d3b68fc298249de5b32a99a823b72d",
+      "action_records": 2,
+      "calendar_hash": "dcce7887780be8648194a1aa9d3dee4950331d5f25916ec8031db322c4999415",
+      "input_hash": "a4b9c0c7af68ffa9df2f889346c3e030028500e671560d21021b85514edc7c90",
+      "network_requests": 0,
+      "normalization_unchanged": true,
+      "observed_bars": 127,
+      "provenance_hash": "fef00bb52f7e8766c2211b8ff7cf885796d121c91eb6f797b3db8e34bab54a11",
+      "qualified": false,
+      "schema": "feed-normalization-verification/1",
+      "source_pages": 8
+    }
+  ],
+  "completed_native_retry": {
+    "additional_provider_requests": 0,
+    "provider_requests_after": 11,
+    "provider_requests_before": 11,
+    "succeeded": true
+  },
+  "live_enabled": false,
+  "provider_requests_after": 11,
+  "provider_requests_before": 11,
+  "public_store_credential_scan": {
+    "files_scanned": 45,
+    "passed": true,
+    "values_disclosed": false
+  },
+  "public_store_files": 45,
+  "qualified": false,
+  "schema": "actual-retained-normalization-proof/1"
+}

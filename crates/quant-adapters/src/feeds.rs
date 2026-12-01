@@ -7,7 +7,7 @@ use chrono_tz::America::New_York;
 use quant_core::{
     calendar::{Calendar, Coverage, Session},
     data::{Bar, DatasetInput, Frequency, LicenseDeclaration},
-    identity::{canonical, identity, valid_digest, valid_symbol},
+    identity::{canonical, digest, identity, valid_digest, valid_symbol},
     ledger::{format_micros, parse_micros},
 };
 use serde::{Deserialize, Serialize};
@@ -215,6 +215,18 @@ impl Credentials {
         validate_secret(&key)?;
         Ok(Self { key, secret: None })
     }
+    fn reject_reflected_credentials(&self, body: &[u8]) -> Result<()> {
+        if std::iter::once(self.key.as_str())
+            .chain(self.secret.as_deref())
+            .any(|value| {
+                body.windows(value.len())
+                    .any(|part| part == value.as_bytes())
+            })
+        {
+            bail!("provider response contains credential material; response discarded");
+        }
+        Ok(())
+    }
 }
 fn validate_secret(s: &str) -> Result<()> {
     if s.is_empty() || s.len() > 4096 || !s.bytes().all(|b| (33..=126).contains(&b)) {
@@ -285,6 +297,7 @@ impl Transport for HttpsTransport {
                 }
                 body.extend_from_slice(&chunk);
             }
+            self.credentials.reject_reflected_credentials(&body)?;
             Ok(HttpResponse {
                 status,
                 body,
@@ -558,6 +571,7 @@ pub async fn acquire<T: Transport>(
     }
     if current.get::<String, _>("state") == "completed" {
         let hash: String = current.try_get("output_hash")?;
+        verify_normalization(pool, store, &id).await?;
         return json(&store.object(&hash)?);
     }
     let owner = format!("feed-{}", crate::store::unique());
@@ -641,7 +655,7 @@ async fn acquire_owned<T: Transport>(
                     response.status
                 );
             }
-            let v: Value = json(&response.body)?;
+            let v = page_json(&cursor, &response.body)?;
             validate_page(r, &cursor, &v, response.received_at)?;
             next_cursor(r, &cursor, &v)
         })();
@@ -664,11 +678,12 @@ async fn acquire_owned<T: Transport>(
     for row in rows {
         let cursor: Cursor = serde_json::from_value(row.get("cursor_in"))?;
         let hash: String = row.get("raw_hash");
+        let value = page_json(&cursor, &store.object(&hash)?)?;
         pages.push((
             cursor,
             hash.clone(),
             row.get::<i64, _>("received_at"),
-            json::<Value>(&store.object(&hash)?)?,
+            value,
         ));
     }
     let (input, calendar, coverage, action_records) = assemble(r, &pages)?;
@@ -737,9 +752,43 @@ fn calendar_from_page(r: &FeedRequest, v: &Value, at: i64) -> Result<Calendar> {
     validate_calendar(&c, r, at)?;
     Ok(c)
 }
+fn number_lexeme(v: &Value) -> Result<String> {
+    match v {
+        // Integers are exact in serde_json. Float-valued Numbers have already
+        // lost their source lexeme and are never accepted by this parser.
+        Value::Number(n) if n.as_u64().is_some() || n.as_i64().is_some() => Ok(n.to_string()),
+        Value::Number(_) => bail!("provider numeric token requires original lexical decoding"),
+        Value::String(s) => Ok(s.clone()),
+        _ => bail!("provider value must be an exact decimal"),
+    }
+}
+fn page_json(cursor: &Cursor, raw: &[u8]) -> Result<Value> {
+    if cursor.phase == "bars" {
+        let mut original: Value = json(raw)?;
+        for field in ["next_page_token", "next_url"] {
+            if original
+                .get(field)
+                .is_some_and(|v| !v.is_null() && !v.is_string())
+            {
+                bail!("provider pagination token must retain its original string type");
+            }
+        }
+        let lexical = crate::actions::exact_numbers(raw)?;
+        if let Some(object) = original.as_object_mut() {
+            for field in ["bars", "results"] {
+                if let Some(value) = lexical.get(field) {
+                    object.insert(field.into(), value.clone());
+                }
+            }
+        }
+        Ok(original)
+    } else {
+        json(raw)
+    }
+}
 fn decimal(v: &Value) -> Result<String> {
     let raw = match v {
-        Value::Number(n) => n.to_string(),
+        Value::Number(_) => number_lexeme(v)?,
         Value::String(s) => s.clone(),
         _ => bail!("provider price must be a decimal"),
     };
@@ -790,19 +839,56 @@ fn decimal(v: &Value) -> Result<String> {
     Ok(format_micros(micros))
 }
 fn whole_volume(v: &Value) -> Result<u64> {
-    if let Some(n) = v.as_u64() {
-        if n > i64::MAX as u64 {
-            bail!("provider volume exceeds Parquet integer bound");
+    exact_nonnegative_integer(v)
+}
+fn exact_nonnegative_integer(v: &Value) -> Result<u64> {
+    let raw = number_lexeme(v)?;
+    if raw.is_empty() || raw.len() > 64 {
+        bail!("invalid exact provider integer");
+    }
+    let (mantissa, exp) = if let Some((m, e)) = raw.split_once(['e', 'E']) {
+        (
+            m,
+            e.parse::<i32>()
+                .map_err(|_| anyhow!("invalid integer exponent"))?,
+        )
+    } else {
+        (raw.as_str(), 0)
+    };
+    if exp.unsigned_abs() > 18 {
+        bail!("provider integer exponent outside bound");
+    }
+    let (whole, frac) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+    if whole.is_empty()
+        || whole.len() + frac.len() > 40
+        || !whole
+            .bytes()
+            .chain(frac.bytes())
+            .all(|b| b.is_ascii_digit())
+    {
+        bail!("provider value must be a nonnegative exact integer");
+    }
+    let mut digits = format!("{whole}{frac}");
+    if digits.bytes().all(|b| b == b'0') {
+        return Ok(0);
+    }
+    let scale = i32::try_from(frac.len())? - exp;
+    if scale > 0 {
+        let remove = usize::try_from(scale)?;
+        if remove >= digits.len() || !digits[digits.len() - remove..].bytes().all(|b| b == b'0') {
+            bail!("provider value has a nonintegral exact source amount");
         }
-        return Ok(n);
+        digits.truncate(digits.len() - remove);
+    } else if scale < 0 {
+        digits.extend(std::iter::repeat_n('0', usize::try_from(-scale)?));
     }
-    let f = v
-        .as_f64()
-        .ok_or_else(|| anyhow!("provider volume is not numeric"))?;
-    if !f.is_finite() || f < 0.0 || f.fract() != 0.0 || f > 9_007_199_254_740_991.0 {
-        bail!("provider volume must be an exact whole-share integer");
+    let n: u64 = digits
+        .parse()
+        .map_err(|_| anyhow!("provider integer overflow"))?;
+    if n > i64::MAX as u64 {
+        bail!("provider integer exceeds Parquet accounting bound");
     }
-    Ok(f as u64)
+    Ok(n)
 }
 fn action_count(r: &FeedRequest, c: &Cursor, v: &Value) -> Result<usize> {
     if r.provider == Provider::Alpaca {
@@ -880,10 +966,10 @@ fn source_bars(r: &FeedRequest, c: &Cursor, v: &Value) -> Result<Vec<SourceBar>>
             }
             d.timestamp()
         } else {
-            let ms = b
-                .get("t")
-                .and_then(Value::as_i64)
-                .ok_or_else(|| anyhow!("invalid millisecond bar time"))?;
+            let ms = i64::try_from(exact_nonnegative_integer(
+                b.get("t")
+                    .ok_or_else(|| anyhow!("missing millisecond bar time"))?,
+            )?)?;
             if ms % 1000 != 0 {
                 bail!("bar timestamp has subsecond precision");
             }
@@ -1031,6 +1117,8 @@ fn assemble(r: &FeedRequest, pages: &[Page]) -> Result<(DatasetInput, Calendar, 
                         a.checked_add(b.volume)
                             .ok_or_else(|| anyhow!("aggregate volume overflow"))
                     })?;
+                    i64::try_from(volume)
+                        .map_err(|_| anyhow!("aggregate volume exceeds Parquet integer bound"))?;
                     bars.push(Bar {
                         symbol: symbol.clone(),
                         session: s.date.clone(),
@@ -1090,8 +1178,141 @@ pub fn input(store: &Store, output: &AcquisitionOutput) -> Result<DatasetInput> 
     json(&store.object(&output.input_hash)?)
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NormalizationVerification {
+    pub schema: String,
+    pub acquisition_id: String,
+    pub input_hash: String,
+    pub calendar_hash: String,
+    pub provenance_hash: String,
+    pub source_pages: usize,
+    pub observed_bars: usize,
+    pub action_records: usize,
+    pub normalization_unchanged: bool,
+    pub network_requests: u32,
+    pub qualified: bool,
+}
+
+/// Recompute the retained completed acquisition from original response bytes.
+/// This performs no network calls or writes and never returns market values.
+/// It fails closed if an earlier parser silently rounded an unsupported source
+/// number. Frozen identities are preserved only when exact normalization agrees.
+pub async fn verify_normalization(
+    pool: &PgPool,
+    store: &Store,
+    id: &str,
+) -> Result<NormalizationVerification> {
+    if !valid_digest(id) {
+        bail!("invalid acquisition identity");
+    }
+    let row = sqlx::query("SELECT request,state,output_hash FROM quant.acquisitions WHERE id=$1")
+        .bind(id)
+        .fetch_one(pool)
+        .await?;
+    if row.get::<String, _>("state") != "completed" {
+        bail!("normalization audit requires a completed acquisition");
+    }
+    let request: FeedRequest = serde_json::from_value(row.get("request"))?;
+    if request.id()? != id {
+        bail!("frozen acquisition request identity mismatch");
+    }
+    let output_hash: String = row
+        .try_get::<Option<String>, _>("output_hash")?
+        .ok_or_else(|| anyhow!("completed acquisition has no output identity"))?;
+    let output: AcquisitionOutput = json(&store.object(&output_hash)?)?;
+    if output.schema != "feed-output/1" || output.acquisition_id != id || output.qualified {
+        bail!("completed acquisition output contract mismatch");
+    }
+    let rows=sqlx::query("SELECT cursor_in,raw_hash,received_at,status,bytes FROM quant.acquisition_pages WHERE acquisition_id=$1 AND accepted ORDER BY request_ordinal")
+        .bind(id).fetch_all(pool).await?;
+    if rows.is_empty() || rows.len() > request.limits.max_pages as usize || rows.len() > 1000 {
+        bail!("completed source page bounds mismatch");
+    }
+    let mut pages = Vec::with_capacity(rows.len());
+    let mut expected = Cursor::first(&request);
+    for row in rows {
+        let cursor: Cursor = serde_json::from_value(row.get("cursor_in"))?;
+        let hash: String = row.get("raw_hash");
+        let at: i64 = row.get("received_at");
+        if cursor != expected || row.get::<i32, _>("status") != 200 {
+            bail!("completed accepted cursor chain mismatch");
+        }
+        // Historical acquisition entitlement is checked at the recorded receipt
+        // time. Calendar/input validation below separately checks current retained
+        // storage/research rights; no current network entitlement is inferred.
+        request.validate(at)?;
+        let raw = store.object(&hash)?;
+        if i64::try_from(raw.len())? != row.get::<i64, _>("bytes") {
+            bail!("completed raw receipt byte count mismatch");
+        }
+        let value = page_json(&cursor, &raw)?;
+        validate_page(&request, &cursor, &value, at)?;
+        expected = next_cursor(&request, &cursor, &value)?;
+        pages.push((cursor, hash, at, value));
+    }
+    if expected.phase != "done" {
+        bail!("completed accepted cursor chain is incomplete");
+    }
+    let (input, calendar, coverage, actions) = assemble(&request, &pages)?;
+    let input_bytes = canonical(&input).map_err(anyhow::Error::msg)?;
+    let calendar_bytes = canonical(&calendar).map_err(anyhow::Error::msg)?;
+    let provenance = j!({"schema":"feed-provenance/1","acquisition_id":id,"request":request,
+        "pages":pages.iter().map(|(c,h,t,_)|j!({"cursor":c,"raw_hash":h,"received_at":t})).collect::<Vec<_>>(),
+        "input_hash":output.input_hash,"calendar_hash":output.calendar_hash,"qualified":false});
+    let provenance_bytes = canonical(&provenance).map_err(anyhow::Error::msg)?;
+    if digest(&input_bytes) != output.input_hash
+        || digest(&calendar_bytes) != output.calendar_hash
+        || digest(&provenance_bytes) != output.provenance_hash
+        || actions != output.action_records
+        || canonical(&coverage).map_err(anyhow::Error::msg)?
+            != canonical(&output.coverage).map_err(anyhow::Error::msg)?
+        || store.object(&output.input_hash)? != input_bytes
+        || store.object(&output.calendar_hash)? != calendar_bytes
+        || store.object(&output.provenance_hash)? != provenance_bytes
+    {
+        bail!("retained acquisition differs from exact raw-source normalization; identities were not changed");
+    }
+    Ok(NormalizationVerification {
+        schema: "feed-normalization-verification/1".into(),
+        acquisition_id: id.into(),
+        input_hash: output.input_hash,
+        calendar_hash: output.calendar_hash,
+        provenance_hash: output.provenance_hash,
+        source_pages: pages.len(),
+        observed_bars: input.bars.len(),
+        action_records: actions,
+        normalization_unchanged: true,
+        network_requests: 0,
+        qualified: false,
+    })
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn reflected_credentials_are_discarded_without_values_in_error() {
+        let credentials = super::Credentials::alpaca(
+            "synthetic-key-value".into(),
+            "synthetic-secret-value".into(),
+        )
+        .unwrap();
+        for body in [
+            b"failure synthetic-key-value".as_slice(),
+            b"failure synthetic-secret-value".as_slice(),
+        ] {
+            let message = credentials
+                .reject_reflected_credentials(body)
+                .unwrap_err()
+                .to_string();
+            assert!(
+                !message.contains("synthetic-key-value")
+                    && !message.contains("synthetic-secret-value")
+            );
+        }
+        assert!(credentials
+            .reject_reflected_credentials(br#"{"bars":[]}"#)
+            .is_ok());
+    }
     use super::*;
     fn request() -> FeedRequest {
         FeedRequest {
@@ -1179,8 +1400,129 @@ mod tests {
         assert!(decimal(&j!("1e100")).is_err());
         assert!(decimal(&j!("1e-2147483648")).is_err());
         assert!(decimal(&j!("--10")).is_err());
-        assert_eq!(whole_volume(&j!(100.0)).unwrap(), 100);
+        assert_eq!(whole_volume(&j!("100.0")).unwrap(), 100);
+        assert!(whole_volume(&j!(100.0)).is_err());
         assert!(whole_volume(&j!(1.5)).is_err());
+    }
+    #[test]
+    fn original_raw_price_precision_is_checked_before_floating_conversion() {
+        let r = request();
+        let c = Cursor {
+            phase: "bars".into(),
+            symbol_index: 0,
+            token: None,
+        };
+        assert!(page_json(&c, br#"{"bars":{},"next_page_token":123}"#).is_err());
+        for price in [
+            "1.0000000000000001",
+            "1.2345670000000001",
+            "1000000000.0000001",
+        ] {
+            let raw = format!(
+                r#"{{"bars":{{"SPY":[{{"t":"2024-03-08T14:30:00Z","o":{price},"h":{price},"l":{price},"c":{price},"v":100}}]}}}}"#
+            );
+            let v = page_json(&c, raw.as_bytes()).unwrap();
+            assert_eq!(v["bars"]["SPY"][0]["o"], price);
+            assert!(source_bars(&r, &c, &v).is_err());
+        }
+        for (price, expected) in [
+            ("1.000000", "1.000000"),
+            ("1.25e1", "12.500000"),
+            ("123.1234560", "123.123456"),
+        ] {
+            let raw = format!(
+                r#"{{"bars":{{"SPY":[{{"t":"2024-03-08T14:30:00Z","o":{price},"h":{price},"l":{price},"c":{price},"v":100}}]}}}}"#
+            );
+            assert_eq!(
+                source_bars(&r, &c, &page_json(&c, raw.as_bytes()).unwrap()).unwrap()[0].prices[0],
+                expected
+            );
+        }
+    }
+    #[test]
+    fn raw_volume_and_massive_time_are_exact_integral_lexemes() {
+        let c = Cursor {
+            phase: "bars".into(),
+            symbol_index: 0,
+            token: None,
+        };
+        let r = request();
+        let raw=br#"{"bars":{"SPY":[{"t":"2024-03-08T14:30:00Z","o":1,"h":1,"l":1,"c":1,"v":1.0000000000000001}]}}"#;
+        assert!(source_bars(&r, &c, &page_json(&c, raw).unwrap()).is_err());
+        for (raw, expected) in [
+            ("100.0", 100),
+            ("1e2", 100),
+            ("9007199254740993.0", 9_007_199_254_740_993),
+            ("0e-18", 0),
+        ] {
+            let value = crate::actions::exact_numbers(raw.as_bytes()).unwrap();
+            assert_eq!(whole_volume(&value).unwrap(), expected);
+        }
+        for raw in [
+            "1.0000000000000001",
+            "-1",
+            "9223372036854775808",
+            "1e100",
+            "1e-2147483648",
+        ] {
+            let value = crate::actions::exact_numbers(raw.as_bytes()).unwrap();
+            assert!(whole_volume(&value).is_err());
+        }
+        let mut massive = r;
+        massive.provider = Provider::Massive;
+        massive.entitlement.feed = "stocks".into();
+        for timestamp in ["1709908200000.0000001", "1709908200001"] {
+            let raw = format!(
+                r#"{{"ticker":"SPY","adjusted":false,"results":[{{"t":{timestamp},"o":1,"h":1,"l":1,"c":1,"v":100}}]}}"#
+            );
+            assert!(source_bars(&massive, &c, &page_json(&c, raw.as_bytes()).unwrap()).is_err());
+        }
+        for timestamp in ["1709908200000.0", "1.7099082e12"] {
+            let raw = format!(
+                r#"{{"ticker":"SPY","adjusted":false,"results":[{{"t":{timestamp},"o":1,"h":1,"l":1,"c":1,"v":100}}]}}"#
+            );
+            assert_eq!(
+                source_bars(&massive, &c, &page_json(&c, raw.as_bytes()).unwrap()).unwrap()[0]
+                    .start,
+                1_709_908_200
+            );
+        }
+    }
+    #[test]
+    fn aggregate_volume_must_fit_the_persisted_parquet_bound() {
+        let mut r = request();
+        r.start_date = "2024-03-08".into();
+        r.end_date = r.start_date.clone();
+        r.frequency = Frequency::Daily;
+        let calendar = j!([{"date":"2024-03-08","open":"09:30","close":"09:40"}]);
+        let volume = (i64::MAX as u64) / 2 + 1;
+        let bars = j!({"bars":{"SPY":[
+            {"t":"2024-03-08T14:30:00Z","o":10,"h":10,"l":10,"c":10,"v":volume},
+            {"t":"2024-03-08T14:35:00Z","o":10,"h":10,"l":10,"c":10,"v":volume}]}});
+        let pages = vec![
+            (Cursor::first(&r), "a".repeat(64), 2_000_000_000, calendar),
+            (
+                Cursor {
+                    phase: "bars".into(),
+                    symbol_index: 0,
+                    token: None,
+                },
+                "b".repeat(64),
+                2_000_000_000,
+                bars,
+            ),
+            (
+                Cursor {
+                    phase: "actions".into(),
+                    symbol_index: 0,
+                    token: None,
+                },
+                "c".repeat(64),
+                2_000_000_000,
+                j!({"corporate_actions":{}}),
+            ),
+        ];
+        assert!(assemble(&r, &pages).is_err());
     }
     #[test]
     fn complete_regular_session_resampling_does_not_fill_missing_bars() {
@@ -1349,6 +1691,21 @@ mod tests {
         assert_eq!(output.coverage.expected_bars, 2);
         assert_eq!(output.coverage.missing_bars, 0);
         assert!(!output.qualified);
+        let object_count = std::fs::read_dir(store.root.join("objects"))
+            .unwrap()
+            .count();
+        let audit = verify_normalization(pool, &store, &id).await.unwrap();
+        assert!(audit.normalization_unchanged);
+        assert_eq!(audit.network_requests, 0);
+        assert!(!audit.qualified);
+        assert_eq!(audit.input_hash, output.input_hash);
+        assert_eq!(
+            std::fs::read_dir(store.root.join("objects"))
+                .unwrap()
+                .count(),
+            object_count,
+            "normalization audit writes no objects"
+        );
         let input = input(&store, &output).unwrap();
         assert_eq!(input.bars.len(), 2);
         assert_eq!(input.corporate_action_basis, "unknown");
@@ -1381,6 +1738,57 @@ mod tests {
             output.input_hash
         );
         assert_eq!(empty.calls, 0);
+        // Model a retained result from the old float parser without modifying
+        // any immutable historical row. The original source precision must
+        // invalidate reuse; the old identities must never be silently replaced.
+        let mut legacy = r.clone();
+        legacy.entitlement.reference =
+            format!("synthetic old-parser fixture {}", crate::store::unique());
+        let legacy_id = legacy.id().unwrap();
+        let accepted=sqlx::query("SELECT cursor_in,cursor_out,raw_hash,bytes,received_at FROM quant.acquisition_pages WHERE acquisition_id=$1 AND accepted ORDER BY request_ordinal")
+            .bind(&id).fetch_all(pool).await.unwrap();
+        let mut legacy_pages = vec![];
+        let mut legacy_bytes = 0i64;
+        for row in accepted {
+            let cursor: Value = row.get("cursor_in");
+            let cursor_out: Value = row.get("cursor_out");
+            let mut hash: String = row.get("raw_hash");
+            let mut bytes: i64 = row.get("bytes");
+            let at: i64 = row.get("received_at");
+            if cursor["phase"] == "bars" {
+                let raw=br#"{"bars":{"SPY":[{"t":"2024-03-08T14:30:00Z","o":10.0000000000000001,"h":11,"l":9,"c":10,"v":100},{"t":"2024-03-08T14:35:00Z","o":10,"h":11,"l":9,"c":10,"v":200}]},"next_page_token":null}"#;
+                hash = store.publish(raw).unwrap();
+                bytes = raw.len() as i64;
+            }
+            legacy_bytes += bytes;
+            legacy_pages.push((cursor, cursor_out, hash, bytes, at));
+        }
+        let provenance = j!({"schema":"feed-provenance/1","acquisition_id":legacy_id,"request":legacy,
+            "pages":legacy_pages.iter().map(|(c,_,h,_,t)|j!({"cursor":c,"raw_hash":h,"received_at":t})).collect::<Vec<_>>(),
+            "input_hash":output.input_hash,"calendar_hash":output.calendar_hash,"qualified":false});
+        let mut legacy_output = output.clone();
+        legacy_output.acquisition_id = legacy_id.clone();
+        legacy_output.provenance_hash = store.publish(&canonical(&provenance).unwrap()).unwrap();
+        let legacy_hash = store.publish(&canonical(&legacy_output).unwrap()).unwrap();
+        sqlx::query("INSERT INTO quant.acquisitions(id,request,state,cursor,requests_used,bytes_received,output_hash)VALUES($1,$2,'completed',$3,$4,$5,$6)")
+            .bind(&legacy_id).bind(serde_json::to_value(&legacy).unwrap()).bind(j!({"phase":"done","symbol_index":0,"token":null}))
+            .bind(legacy_pages.len()as i32).bind(legacy_bytes).bind(&legacy_hash).execute(pool).await.unwrap();
+        for (i, (cursor, cursor_out, hash, bytes, at)) in legacy_pages.iter().enumerate() {
+            sqlx::query("INSERT INTO quant.acquisition_pages(acquisition_id,request_ordinal,cursor_in,cursor_out,raw_hash,status,bytes,received_at,accepted)VALUES($1,$2,$3,$4,$5,200,$6,$7,true)")
+                .bind(&legacy_id).bind(i as i32+1).bind(cursor).bind(cursor_out).bind(hash).bind(bytes).bind(at).execute(pool).await.unwrap();
+        }
+        assert!(verify_normalization(pool, &store, &legacy_id)
+            .await
+            .is_err());
+        assert!(acquire(pool, &store, &legacy, &mut empty).await.is_err());
+        assert_eq!(empty.calls, 0);
+        let retained: String =
+            sqlx::query_scalar("SELECT output_hash FROM quant.acquisitions WHERE id=$1")
+                .bind(&legacy_id)
+                .fetch_one(pool)
+                .await
+                .unwrap();
+        assert_eq!(retained, legacy_hash);
         let mut bounded = short_request();
         bounded.limits.max_requests = 100;
         bounded.limits.max_total_bytes = bounded.limits.max_page_bytes as u64;

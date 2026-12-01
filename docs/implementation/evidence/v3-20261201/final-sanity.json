@@ -1,0 +1,14 @@
+{
+  "actual_and_preserved_state_receipts_consistent": true,
+  "canonical_source_hashes_verified": 71,
+  "documentation": "PASS 166 local documentation links",
+  "executable_and_log_hashes_verified": true,
+  "live_enabled": false,
+  "postgres_tests": 8,
+  "python_launcher_tests": 24,
+  "python_web_tests": 12,
+  "repository_credential_scan_passed": true,
+  "repository_files_scanned": 137,
+  "rust_unit_tests": 82,
+  "schema": "v3-final-sanity/1"
+}

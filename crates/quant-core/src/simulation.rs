@@ -1,4 +1,5 @@
 use crate::{
+    actions::{ActionKind, CorporateAction, CorporateActionStream},
     data::Bar,
     identity::identity,
     ledger::{parse_micros, Ledger},
@@ -85,6 +86,38 @@ pub struct BacktestResult {
     pub warnings: Vec<String>,
     pub live_eligible: bool,
 }
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ActionReceipt {
+    pub action_id: String,
+    pub source_id: String,
+    pub symbol: String,
+    pub phase: String,
+    pub at: i64,
+    pub quantity_before: u64,
+    pub quantity_after: u64,
+    #[serde(with = "crate::ledger::wire")]
+    pub cash_delta_micros: i128,
+    #[serde(with = "crate::ledger::wire")]
+    pub receivable_delta_micros: i128,
+    #[serde(with = "crate::ledger::wire")]
+    pub basis_before_micros: i128,
+    #[serde(with = "crate::ledger::wire")]
+    pub basis_after_micros: i128,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ActionBacktestResult {
+    pub schema: String,
+    pub actions_digest: String,
+    pub dataset_id: String,
+    pub availability_scope: String,
+    pub coverage_basis: String,
+    pub backtest: BacktestResult,
+    pub actions: Vec<ActionReceipt>,
+    pub qualified: bool,
+    pub live_eligible: bool,
+}
 #[derive(Clone)]
 struct Pending {
     at: i64,
@@ -96,6 +129,39 @@ pub fn run(
     bars: &[Bar],
     config: &ExecutionConfig,
 ) -> Result<BacktestResult, String> {
+    run_internal(strategy, bars, config, None).map(|(result, _)| result)
+}
+
+/// Corporate actions are applied to raw prices before the symbol's opening
+/// orders. Entitlements are frozen on ex-date; cash arrives only on pay-date.
+/// This mode is exploratory corrected history, never original-vintage proof.
+pub fn run_with_actions(
+    strategy: &Strategy,
+    bars: &[Bar],
+    config: &ExecutionConfig,
+    actions: &CorporateActionStream,
+) -> Result<ActionBacktestResult, String> {
+    actions.validate_for(bars, &strategy.universe)?;
+    let (backtest, receipts) = run_internal(strategy, bars, config, Some(actions))?;
+    Ok(ActionBacktestResult {
+        schema: "action-backtest-result/1".into(),
+        actions_digest: actions.id()?,
+        dataset_id: actions.dataset_id.clone(),
+        availability_scope: actions.availability_basis.clone(),
+        coverage_basis: actions.review.coverage_basis.clone(),
+        backtest,
+        actions: receipts,
+        qualified: false,
+        live_eligible: false,
+    })
+}
+
+fn run_internal(
+    strategy: &Strategy,
+    bars: &[Bar],
+    config: &ExecutionConfig,
+    actions: Option<&CorporateActionStream>,
+) -> Result<(BacktestResult, Vec<ActionReceipt>), String> {
     strategy.validate()?;
     config.risk.validate()?;
     if bars.is_empty()
@@ -121,6 +187,7 @@ pub fn run(
     if selected.is_empty() {
         return Err("strategy has no data".into());
     }
+    let observed_horizon = selected.iter().map(|bar| bar.end).max().unwrap_or(0);
     let mut keys = BTreeSet::new();
     let mut intervals: BTreeMap<&str, Vec<(i64, i64)>> = BTreeMap::new();
     for b in &selected {
@@ -144,6 +211,27 @@ pub fn run(
         events.entry(b.start).or_default().0.push(b);
         events.entry(b.available_at).or_default().1.push(b);
     }
+    let mut scheduled: BTreeMap<i64, Vec<(&CorporateAction, bool)>> = BTreeMap::new();
+    if let Some(stream) = actions {
+        for a in &stream.events {
+            if !granted.contains(a.symbol.as_str()) {
+                continue;
+            }
+            scheduled
+                .entry(a.effective_at)
+                .or_default()
+                .push((a, false));
+            events.entry(a.effective_at).or_default();
+            if let ActionKind::CashDividend { payable_at, .. } = a.event {
+                // Payments after the observed experiment horizon remain exact
+                // receivables. Do not manufacture post-horizon cash or returns.
+                if payable_at <= observed_horizon {
+                    scheduled.entry(payable_at).or_default().push((a, true));
+                    events.entry(payable_at).or_default();
+                }
+            }
+        }
+    }
     let mut ledger = Ledger::new(initial)?;
     let mut history: BTreeMap<String, Vec<Bar>> = BTreeMap::new();
     let mut marks: BTreeMap<String, i128> = BTreeMap::new();
@@ -153,7 +241,98 @@ pub fn run(
     let mut holding_age: BTreeMap<String, usize> = BTreeMap::new();
     let mut entry_start: BTreeMap<String, i64> = BTreeMap::new();
     let mut out=BacktestResult{schema:"backtest-result/2".into(),environment:"historical_hypothetical".into(),strategy_digest:identity("strategy/1",strategy)?,execution_digest:identity("execution/1",config)?,ledger:ledger.clone(),decisions:vec![],fills:vec![],equity:vec![],rejections:vec![],returns:vec![],warnings:vec!["Simulated fills use next eligible opening price plus adverse costs; no observed liquidity, queue or market-impact proof.".into(),"Immediate cash settlement is an internal simulation capability, not qualified cash-account brokerage settlement.".into(),"Corporate-action-dependent histories must not be used until an explicit action stream is supported.".into(),"Leverage/shorting/stop/limit orders and live execution are unavailable in this initial kernel.".into(),"Capacity uses each completed volume observation once; observations older than two nominal intervals prevent fills, including exits. This proxy is not observed market liquidity.".into()],live_eligible:false};
+    let mut action_receipts = Vec::new();
+    let actions_digest = actions.map(CorporateActionStream::id).transpose()?;
+    if actions.is_some() {
+        out.schema = "backtest-result/3".into();
+        out.warnings[2] = "Explicit reviewed splits and ordinary cash dividends are applied to unadjusted prices. Provider-corrected snapshots and operator attestations do not establish complete corporate actions, original publication times, tax character, or identity continuity.".into();
+        out.warnings.push("Splits clear the affected symbol's indicator history, pending targets, and observed-volume allowance; indicators require fresh post-split warmup. No adjusted history is invented. Cash-in-lieu, special due-bill dividends, withholding, mergers, spin-offs, symbol changes and delistings are unsupported.".into());
+        if actions.is_some_and(|a| a.review.coverage_basis == "captured_provider_records_only") {
+            out.warnings.push("CAPTURED RECORDS ONLY: action coverage and identity continuity remain unknown. Only captured supported events are applied; empty pages do not establish action-free history. Missing or delayed actions can materially invalidate P&L and indicators. This exploratory corrected-history result is unqualified and cannot be used as protected validation evidence.".into());
+        }
+    }
     for (at, (mut opens, mut closes)) in events {
+        if let Some(mut action_events) = scheduled.remove(&at) {
+            // Accrual precedes payment if both share a boundary. Stream
+            // validation rejects ambiguous split/ex ordering for one symbol.
+            action_events.sort_by(|a, b| {
+                (a.1, &a.0.symbol, &a.0.source_id).cmp(&(b.1, &b.0.symbol, &b.0.source_id))
+            });
+            for (action, pay) in action_events {
+                let quantity_before = ledger
+                    .positions
+                    .get(&action.symbol)
+                    .map_or(0, |p| p.quantity);
+                let basis_before = position_basis(&ledger, &action.symbol)?;
+                let cash_before = ledger.cash;
+                let receivables_before = ledger.receivables()?;
+                let action_id = action.id()?;
+                let phase = if pay {
+                    ledger.pay_dividend(&format!("{action_id}/pay"), &action_id, at)?;
+                    "pay_cash"
+                } else {
+                    match &action.event {
+                        ActionKind::Split {
+                            numerator,
+                            denominator,
+                        } => {
+                            if quantity_before != 0 {
+                                ledger.split(
+                                    &format!("{action_id}/split"),
+                                    &action.symbol,
+                                    *numerator,
+                                    *denominator,
+                                )?;
+                            }
+                            history.remove(&action.symbol);
+                            pending.remove(&action.symbol);
+                            capacity_used.remove(&action.symbol);
+                            // A same-boundary observed opening replaces this
+                            // mark before any NAV/sizing calculation.
+                            marks.remove(&action.symbol);
+                            mark_times.remove(&action.symbol);
+                            "split"
+                        }
+                        ActionKind::CashDividend {
+                            amount_per_share,
+                            payable_at,
+                        } => {
+                            ledger.accrue_dividend(
+                                &format!("{action_id}/ex"),
+                                &action_id,
+                                &action.symbol,
+                                parse_micros(amount_per_share)?,
+                                at,
+                                *payable_at,
+                            )?;
+                            "ex_entitlement"
+                        }
+                    }
+                };
+                action_receipts.push(ActionReceipt {
+                    action_id,
+                    source_id: action.source_id.clone(),
+                    symbol: action.symbol.clone(),
+                    phase: phase.into(),
+                    at,
+                    quantity_before,
+                    quantity_after: ledger
+                        .positions
+                        .get(&action.symbol)
+                        .map_or(0, |p| p.quantity),
+                    cash_delta_micros: ledger
+                        .cash
+                        .checked_sub(cash_before)
+                        .ok_or("action cash overflow")?,
+                    receivable_delta_micros: ledger
+                        .receivables()?
+                        .checked_sub(receivables_before)
+                        .ok_or("action receivable overflow")?,
+                    basis_before_micros: basis_before,
+                    basis_after_micros: position_basis(&ledger, &action.symbol)?,
+                });
+            }
+        }
         opens.sort_by_key(|b| b.symbol.as_str());
         closes.sort_by_key(|b| b.symbol.as_str());
         // Mark every simultaneous open before sizing. Sells first release actual simulated cash.
@@ -296,7 +475,7 @@ pub fn run(
                     continue;
                 }
             }
-            let id = identity(
+            let old_id = identity(
                 "sim-fill/1",
                 &(
                     &out.strategy_digest,
@@ -310,6 +489,11 @@ pub fn run(
                     price,
                 ),
             )?;
+            let id = if let Some(actions_id) = &actions_digest {
+                identity("action-sim-fill/1", &(actions_id, old_id))?
+            } else {
+                old_id
+            };
             if buy {
                 ledger.buy(&id, &b.symbol, quantity, price, fee)?;
             } else {
@@ -391,7 +575,371 @@ pub fn run(
     }
     ledger.validate()?;
     out.ledger = ledger;
-    Ok(out)
+    Ok((out, action_receipts))
+}
+
+fn position_basis(ledger: &Ledger, symbol: &str) -> Result<i128, String> {
+    ledger.positions.get(symbol).map_or(Ok(0), |position| {
+        position.lots.iter().try_fold(0i128, |total, lot| {
+            total
+                .checked_add(lot.basis)
+                .ok_or_else(|| "position basis overflow".into())
+        })
+    })
+}
+
+#[cfg(test)]
+mod action_tests {
+    use super::*;
+    use crate::{
+        actions::{ActionKind, ActionReview},
+        data::Frequency,
+        strategy::{Condition, Expr, Unit},
+    };
+
+    fn fixture(prices: &[&str]) -> (Strategy, Vec<Bar>, ExecutionConfig, CorporateActionStream) {
+        let strategy = Strategy {
+            schema: "strategy/1".into(),
+            name: "corporate action temporal fixture".into(),
+            frequency: Frequency::Daily,
+            universe: vec!["SPY".into()],
+            signal: Condition::Gt {
+                left: Expr::Constant {
+                    value: "1".into(),
+                    unit: Unit::Ratio,
+                },
+                right: Expr::Constant {
+                    value: "0".into(),
+                    unit: Unit::Ratio,
+                },
+            },
+            on_true_bps: 10000,
+            on_false_bps: 0,
+            max_holding_bars: None,
+        };
+        let bars = prices
+            .iter()
+            .enumerate()
+            .map(|(i, p)| Bar {
+                symbol: "SPY".into(),
+                session: format!("2024-01-{:02}", i + 2),
+                start: 10 + i as i64 * 20,
+                end: 20 + i as i64 * 20,
+                available_at: 20 + i as i64 * 20,
+                open: (*p).into(),
+                high: (*p).into(),
+                low: (*p).into(),
+                close: (*p).into(),
+                volume: 10000,
+            })
+            .collect();
+        let config = ExecutionConfig {
+            initial_cash: "1000".into(),
+            spread_bps: 0,
+            slippage_bps: 0,
+            fee: "0".into(),
+            max_participation_bps: 10000,
+            risk: PaperRiskPolicy::default(),
+        };
+        let stream = CorporateActionStream {
+            schema: "corporate-action-stream/1".into(),
+            dataset_id: "1".repeat(64),
+            price_adjustment: "unadjusted".into(),
+            availability_basis: "synthetic_fixture".into(),
+            coverage_start: 10,
+            coverage_end: prices.len() as i64 * 20,
+            symbols: vec!["SPY".into()],
+            source_hashes: vec!["2".repeat(64)],
+            review: ActionReview {
+                reviewed_at: 1000,
+                review_reference: "synthetic temporal test only".into(),
+                identity_continuity_reference: "synthetic stable instrument".into(),
+                coverage_basis: "operator_attested_complete".into(),
+                knowledge_limitations_accepted: false,
+                supported_action_coverage_attested: true,
+                unsupported_actions_absent_attested: true,
+            },
+            events: vec![],
+        };
+        (strategy, bars, config, stream)
+    }
+
+    fn action(source_id: &str, effective_at: i64, event: ActionKind) -> CorporateAction {
+        CorporateAction {
+            source_id: source_id.into(),
+            source_hash: "2".repeat(64),
+            symbol: "SPY".into(),
+            effective_at,
+            event,
+        }
+    }
+
+    #[test]
+    fn split_preserves_exact_basis_and_nav_then_requires_fresh_observations() {
+        let (s, b, c, mut a) = fixture(&["10", "10", "5", "5", "5"]);
+        a.events.push(action(
+            "split",
+            50,
+            ActionKind::Split {
+                numerator: 2,
+                denominator: 1,
+            },
+        ));
+        let r = run_with_actions(&s, &b, &c, &a).unwrap();
+        assert_eq!(r.backtest.schema, "backtest-result/3");
+        assert_eq!(r.backtest.ledger.positions["SPY"].quantity, 200);
+        assert_eq!(
+            r.backtest.equity.last().unwrap().equity_micros,
+            parse_micros("1000").unwrap()
+        );
+        assert_eq!(r.actions[0].quantity_before, 100);
+        assert_eq!(r.actions[0].quantity_after, 200);
+        assert_eq!(
+            r.actions[0].basis_before_micros,
+            r.actions[0].basis_after_micros
+        );
+        assert_eq!(r.backtest.decisions[2].available_bars, 1);
+        assert!(!r.backtest.fills.iter().any(|f| f.interval_start == 50));
+        r.backtest.ledger.validate().unwrap();
+        assert_eq!(
+            serde_json::to_value(&r).unwrap(),
+            serde_json::to_value(run_with_actions(&s, &b, &c, &a).unwrap()).unwrap()
+        );
+    }
+
+    #[test]
+    fn ex_entitlement_survives_sale_and_payment_is_not_early() {
+        let (mut s, b, c, mut a) = fixture(&["10", "10", "9", "9", "9"]);
+        s.signal = Condition::Gt {
+            left: Expr::Close {
+                symbol: "SPY".into(),
+                lag: 0,
+            },
+            right: Expr::Constant {
+                value: "9".into(),
+                unit: Unit::Price,
+            },
+        };
+        a.events.push(action(
+            "cash",
+            50,
+            ActionKind::CashDividend {
+                amount_per_share: "1".into(),
+                payable_at: 85,
+            },
+        ));
+        let r = run_with_actions(&s, &b, &c, &a).unwrap();
+        let id = a.events[0].id().unwrap();
+        let claim = &r.backtest.ledger.dividend_claims[&id];
+        assert_eq!(claim.entitled_quantity, 100);
+        assert!(claim.paid);
+        assert!(r
+            .backtest
+            .fills
+            .iter()
+            .any(|f| f.side == "sell" && f.interval_start == 70));
+        assert_eq!(r.actions[0].phase, "ex_entitlement");
+        assert_eq!(r.actions[0].cash_delta_micros, 0);
+        assert_eq!(
+            r.actions[0].receivable_delta_micros,
+            parse_micros("100").unwrap()
+        );
+        assert_eq!(r.actions[1].at, 85);
+        assert_eq!(r.actions[1].quantity_before, 0);
+        assert_eq!(r.actions[1].cash_delta_micros, parse_micros("100").unwrap());
+        assert_eq!(r.backtest.ledger.cash, parse_micros("1000").unwrap());
+    }
+
+    #[test]
+    fn ex_date_buyer_has_no_claim_and_post_horizon_payment_stays_receivable() {
+        let (s, b, c, mut a) = fixture(&["10", "10", "9", "9"]);
+        // The first buy is at 30, after the ex-date boundary at that same open.
+        a.events.push(action(
+            "no-entitlement",
+            30,
+            ActionKind::CashDividend {
+                amount_per_share: "1".into(),
+                payable_at: 65,
+            },
+        ));
+        let r = run_with_actions(&s, &b, &c, &a).unwrap();
+        assert_eq!(
+            r.backtest.ledger.dividend_claims[&a.events[0].id().unwrap()].entitled_quantity,
+            0
+        );
+        assert_eq!(r.backtest.ledger.dividend_income, 0);
+        a.events[0] = action(
+            "unpaid",
+            50,
+            ActionKind::CashDividend {
+                amount_per_share: "1".into(),
+                payable_at: 1000,
+            },
+        );
+        let unpaid = run_with_actions(&s, &b, &c, &a).unwrap();
+        assert_eq!(unpaid.actions.len(), 1);
+        assert!(!unpaid.backtest.ledger.dividend_claims[&a.events[0].id().unwrap()].paid);
+        assert_eq!(
+            unpaid.backtest.ledger.receivables().unwrap(),
+            parse_micros("100").unwrap()
+        );
+        assert_eq!(unpaid.backtest.ledger.cash, 0);
+        assert_eq!(
+            unpaid.backtest.equity.last().unwrap().equity_micros,
+            parse_micros("1000").unwrap()
+        );
+    }
+
+    #[test]
+    fn unsupported_fractional_unarchived_adjusted_ambiguous_and_late_actions_fail() {
+        let (s, mut b, c, mut a) = fixture(&["10", "10", "30", "30"]);
+        a.events.push(action(
+            "fraction",
+            50,
+            ActionKind::Split {
+                numerator: 1,
+                denominator: 3,
+            },
+        ));
+        assert!(run_with_actions(&s, &b, &c, &a)
+            .unwrap_err()
+            .contains("fractional"));
+        a.events[0].event = ActionKind::Split {
+            numerator: 2,
+            denominator: 1,
+        };
+        a.price_adjustment = "split_adjusted".into();
+        assert!(run_with_actions(&s, &b, &c, &a).is_err());
+        a.price_adjustment = "unadjusted".into();
+        a.events[0].source_hash = "3".repeat(64);
+        assert!(a.validate().is_err());
+        a.events[0].source_hash = "2".repeat(64);
+        a.events.push(a.events[0].clone());
+        assert!(a.validate().is_err());
+        a.events.pop();
+        a.events.push(action(
+            "simultaneous",
+            50,
+            ActionKind::CashDividend {
+                amount_per_share: "1".into(),
+                payable_at: 65,
+            },
+        ));
+        a.events
+            .sort_by_key(|e| (e.effective_at, e.symbol.clone(), e.source_id.clone()));
+        assert!(a.validate().unwrap_err().contains("ambiguous"));
+        a.events.retain(|e| e.source_id == "fraction");
+        b[1].available_at = 50;
+        assert!(run_with_actions(&s, &b, &c, &a)
+            .unwrap_err()
+            .contains("delayed pre-action"));
+        b[1].available_at = 40;
+        a.events[0].effective_at = 51;
+        assert!(run_with_actions(&s, &b, &c, &a)
+            .unwrap_err()
+            .contains("opening boundary"));
+        a.events[0].effective_at = 50;
+        a.review.unsupported_actions_absent_attested = false;
+        assert!(a.validate().is_err());
+        assert!(serde_json::from_value::<ActionKind>(
+            serde_json::json!({"kind":"merger","ratio":"1"})
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn ordinary_run_keeps_version_two_and_action_digest_separates_fill_identity() {
+        let (s, b, c, a) = fixture(&["10", "10", "10"]);
+        let ordinary = run(&s, &b, &c).unwrap();
+        assert_eq!(ordinary.schema, "backtest-result/2");
+        assert!(ordinary
+            .warnings
+            .iter()
+            .any(|w| w.contains("until an explicit action stream")));
+        let explicit = run_with_actions(&s, &b, &c, &a).unwrap();
+        assert_eq!(ordinary.fills.len(), explicit.backtest.fills.len());
+        assert_ne!(ordinary.fills[0].id, explicit.backtest.fills[0].id);
+        assert_eq!(ordinary.ledger.cash, explicit.backtest.ledger.cash);
+        assert_eq!(
+            ordinary.equity[1].equity_micros,
+            explicit.backtest.equity[1].equity_micros
+        );
+    }
+
+    #[test]
+    fn captured_records_acknowledge_unknown_coverage_and_horizon_payment_is_included() {
+        let (s, b, c, mut a) = fixture(&["10", "10", "9", "9"]);
+        a.review.coverage_basis = "captured_provider_records_only".into();
+        a.review.supported_action_coverage_attested = false;
+        a.review.unsupported_actions_absent_attested = false;
+        a.review.knowledge_limitations_accepted = true;
+        a.events.push(action(
+            "cash",
+            50,
+            ActionKind::CashDividend {
+                amount_per_share: "1".into(),
+                payable_at: a.coverage_end,
+            },
+        ));
+        let r = run_with_actions(&s, &b, &c, &a).unwrap();
+        assert!(!r.qualified);
+        assert_eq!(r.coverage_basis, "captured_provider_records_only");
+        assert!(r
+            .backtest
+            .warnings
+            .iter()
+            .any(|w| w.contains("CAPTURED RECORDS ONLY")));
+        assert!(r.backtest.ledger.dividend_claims[&a.events[0].id().unwrap()].paid);
+        assert_eq!(r.backtest.ledger.cash, parse_micros("100").unwrap());
+        // A broader review interval cannot manufacture cash beyond the last
+        // observed selected bar.
+        a.coverage_end += 100;
+        a.events[0].event = ActionKind::CashDividend {
+            amount_per_share: "1".into(),
+            payable_at: 100,
+        };
+        let later = run_with_actions(&s, &b, &c, &a).unwrap();
+        assert!(!later.backtest.ledger.dividend_claims[&a.events[0].id().unwrap()].paid);
+        a.events.clear();
+        let empty = run_with_actions(&s, &b, &c, &a).unwrap();
+        assert!(!empty.qualified);
+        assert_eq!(empty.coverage_basis, "captured_provider_records_only");
+        assert!(empty
+            .backtest
+            .warnings
+            .iter()
+            .any(|w| w.contains("empty pages do not establish action-free")));
+        a.review.knowledge_limitations_accepted = false;
+        assert!(a.validate().is_err());
+        a.review.knowledge_limitations_accepted = true;
+        a.review.supported_action_coverage_attested = true;
+        assert!(a.validate().is_err());
+    }
+
+    #[test]
+    fn dividend_cannot_relabel_a_simultaneous_pre_ex_close_as_post_ex_nav() {
+        let (s, mut b, c, mut a) = fixture(&["10", "10", "9", "9"]);
+        a.events.push(action(
+            "cash",
+            50,
+            ActionKind::CashDividend {
+                amount_per_share: "1".into(),
+                payable_at: 65,
+            },
+        ));
+        // A continuous prior interval closing exactly at the action boundary
+        // has no supported pre/post action ordering in this session kernel.
+        b[1].end = 50;
+        b[1].available_at = 50;
+        assert!(run_with_actions(&s, &b, &c, &a)
+            .unwrap_err()
+            .contains("delayed pre-action"));
+        // The same refusal covers a genuinely delayed prior-session bar.
+        b[1].end = 40;
+        assert!(run_with_actions(&s, &b, &c, &a)
+            .unwrap_err()
+            .contains("delayed pre-action"));
+    }
 }
 #[cfg(test)]
 mod tests {

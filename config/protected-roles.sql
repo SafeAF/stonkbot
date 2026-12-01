@@ -10,3 +10,8 @@ REVOKE ALL ON SCHEMA quant_validation_private FROM PUBLIC,kerrco_research,kerrco
 REVOKE ALL ON ALL TABLES IN SCHEMA quant_validation_private FROM PUBLIC,kerrco_research,kerrco_web,kerrco_ingest,kerrco_validation_operator,kerrco_validator;
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA quant_validation_private FROM PUBLIC,kerrco_research,kerrco_web,kerrco_ingest,kerrco_validation_operator,kerrco_validator;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA quant_validation_private FROM PUBLIC,kerrco_research,kerrco_web,kerrco_ingest,kerrco_validation_operator,kerrco_validator;
+-- Action review is an operator attestation over acquired public research data;
+-- it has no protected-confirmation or live-capital authority.
+GRANT USAGE ON SCHEMA quant TO kerrco_validation_operator;
+GRANT SELECT ON quant.datasets,quant.acquisitions,quant.acquisition_pages,quant.action_evidence TO kerrco_validation_operator;
+GRANT EXECUTE ON FUNCTION quant.review_action_evidence(text,text,jsonb) TO kerrco_validation_operator;

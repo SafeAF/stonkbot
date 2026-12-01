@@ -1,11 +1,14 @@
 #![forbid(unsafe_code)]
+mod action_service;
+mod actions;
+mod credentials;
 mod feeds;
 mod portfolio_cli;
 mod service;
 mod store;
 mod validation_cli;
 mod web;
-use anyhow::{bail, Context, Result};
+use anyhow::{bail, Result};
 use clap::{Parser, Subcommand};
 use quant_core::{
     data::{parse_date, Bar, DatasetInput, Frequency, LicenseDeclaration},
@@ -32,6 +35,20 @@ struct Args {
 }
 #[derive(Subcommand)]
 enum Command {
+    ActionPrepare {
+        #[arg(long)]
+        acquisition: String,
+        #[arg(long)]
+        dataset: String,
+    },
+    ActionReview {
+        #[arg(long)]
+        proposal: PathBuf,
+        #[arg(long)]
+        review: PathBuf,
+        #[arg(long, default_value = "/research-state")]
+        research_state: PathBuf,
+    },
     Portfolio {
         #[command(subcommand)]
         command: portfolio_cli::Command,
@@ -45,6 +62,10 @@ enum Command {
     },
     FeedRegister {
         request: PathBuf,
+    },
+    FeedAudit {
+        #[arg(long)]
+        acquisition: String,
     },
     Stats {
         #[arg(long)]
@@ -82,6 +103,8 @@ enum Command {
         strategy: PathBuf,
         #[arg(long)]
         config: Option<PathBuf>,
+        #[arg(long)]
+        actions: Option<String>,
     },
     Queue {
         #[arg(long)]
@@ -90,6 +113,8 @@ enum Command {
         strategies: PathBuf,
         #[arg(long)]
         config: Option<PathBuf>,
+        #[arg(long)]
+        actions: Option<String>,
     },
     Worker {
         #[arg(long, default_value = "local-research-worker")]
@@ -142,6 +167,8 @@ enum Command {
         windows: String,
         #[arg(long, default_value_t = 10)]
         max_trials: usize,
+        #[arg(long)]
+        actions: Option<String>,
     },
     Serve {
         #[arg(long, default_value = "127.0.0.1")]
@@ -290,6 +317,28 @@ async fn main() {
 }
 async fn execute() -> Result<()> {
     let args = Args::parse();
+    if let Command::ActionReview {
+        proposal,
+        review,
+        research_state,
+    } = &args.command
+    {
+        let url = args
+            .database_url
+            .clone()
+            .or_else(|| std::env::var("KERRCO_DATABASE_URL").ok())
+            .ok_or_else(|| anyhow::anyhow!("configure the protected operator connection"))?;
+        let registry = quant_app::registry::Registry::connect(&url).await?;
+        let public_store = Store::open_readonly(research_state)?;
+        let proposal: actions::ActionProposal = store::json(&read_bounded(proposal)?)?;
+        let review: actions::ReviewAttestation = store::json(&read_bounded(review)?)?;
+        let evidence = actions::review(registry.pool(), &public_store, &proposal, &review).await?;
+        println!(
+            "{}",
+            json!({"action_evidence":evidence.id()?,"action_stream":evidence.stream.id().map_err(anyhow::Error::msg)?,"dataset":evidence.proposal.dataset_id,"coverage_basis":evidence.attestation.coverage_basis,"captured_actions":evidence.stream.events.len(),"qualified":false,"live_eligible":false})
+        );
+        return Ok(());
+    }
     if let Command::Portfolio {
         command: portfolio_cli::Command::Allocate { input },
     } = &args.command
@@ -352,7 +401,10 @@ async fn execute() -> Result<()> {
         );
         return Ok(());
     }
-    let store = if matches!(&args.command, Command::Serve { .. }) {
+    let store = if matches!(
+        &args.command,
+        Command::Serve { .. } | Command::FeedAudit { .. }
+    ) {
         Store::open_readonly(&args.state_dir)?
     } else {
         Store::open(&args.state_dir)?
@@ -365,6 +417,25 @@ async fn execute() -> Result<()> {
     let url=args.database_url.or_else(||std::env::var("KERRCO_DATABASE_URL").ok()).ok_or_else(||anyhow::anyhow!("set KERRCO_DATABASE_URL to the dedicated local kerrco_ database, or use scripts/kerrco-local"))?;
     let s = Service::new(store, &url).await?;
     match args.command {
+        Command::FeedAudit { acquisition } => {
+            let report =
+                feeds::verify_normalization(s.registry.pool(), &s.store, &acquisition).await?;
+            println!("{}", serde_json::to_string_pretty(&report)?);
+        }
+        Command::ActionPrepare {
+            acquisition,
+            dataset,
+        } => {
+            let proposal =
+                actions::prepare(s.registry.pool(), &s.store, &acquisition, &dataset).await?;
+            let bytes = quant_core::identity::canonical(&proposal).map_err(anyhow::Error::msg)?;
+            let hash = s.store.publish(&bytes)?;
+            s.store.index("reports", &hash, &bytes)?;
+            println!(
+                "{}",
+                json!({"proposal_id":proposal.id()?,"proposal_hash":hash,"dataset":dataset,"captured_actions":proposal.events.len(),"outside_scope_actions":proposal.outside_scope.len(),"blockers":proposal.blockers,"reviewed":false,"qualified":false})
+            );
+        }
         Command::FeedRegister { request } => {
             let request: feeds::FeedRequest = store::json(&read_bounded(&request)?)?;
             println!(
@@ -380,16 +451,8 @@ async fn execute() -> Result<()> {
             let request: feeds::FeedRequest = store::json(&read_bounded(&request)?)?;
             request.validate(store::now())?;
             let credentials = match request.provider {
-                feeds::Provider::Alpaca => feeds::Credentials::alpaca(
-                    std::env::var("APCA_API_KEY_ID")
-                        .context("configure APCA_API_KEY_ID locally")?,
-                    std::env::var("APCA_API_SECRET_KEY")
-                        .context("configure APCA_API_SECRET_KEY locally")?,
-                )?,
-                feeds::Provider::Massive => feeds::Credentials::massive(
-                    std::env::var("MASSIVE_API_KEY")
-                        .context("configure MASSIVE_API_KEY locally")?,
-                )?,
+                feeds::Provider::Alpaca => credentials::alpaca()?,
+                feeds::Provider::Massive => credentials::massive()?,
             };
             let mut transport = feeds::HttpsTransport::new(credentials)?;
             let output =
@@ -461,23 +524,35 @@ async fn execute() -> Result<()> {
             dataset,
             strategy,
             config: p,
+            actions,
         } => {
             let strategy = store::json(&read_bounded(&strategy)?)?;
-            println!(
-                "{}",
-                serde_json::to_string_pretty(&s.replay(&dataset, &strategy, &config(p)?).await?)?
-            )
+            let config = config(p)?;
+            let result = match actions {
+                Some(evidence) => {
+                    s.replay_actions(&dataset, &strategy, &config, &evidence)
+                        .await?
+                }
+                None => s.replay(&dataset, &strategy, &config).await?,
+            };
+            println!("{}", serde_json::to_string_pretty(&result)?);
         }
         Command::Queue {
             dataset,
             strategies,
             config: p,
+            actions,
         } => {
             let strategies: Vec<Strategy> = store::json(&read_bounded(&strategies)?)?;
-            println!(
-                "{}",
-                json!({"registered_jobs":s.queue(&dataset,&strategies,&config(p)?).await?})
-            )
+            let config = config(p)?;
+            let jobs = match actions {
+                Some(evidence) => {
+                    s.queue_actions(&dataset, &strategies, &config, &evidence)
+                        .await?
+                }
+                None => s.queue(&dataset, &strategies, &config).await?,
+            };
+            println!("{}", json!({"registered_jobs":jobs}));
         }
         Command::Worker {
             name,
@@ -575,6 +650,7 @@ async fn execute() -> Result<()> {
             dataset,
             windows,
             max_trials,
+            actions,
         } => {
             let (m, _) = s.store.dataset(&dataset)?;
             let mut variants = vec![];
@@ -596,7 +672,7 @@ async fn execute() -> Result<()> {
                 schema:"hypothesis/1".into(),title:"Registered reference trend family; unproven".into(),
                 mechanism:"Speculative persistence of price trends; costs and mean reversion may invalidate it.".into(),
                 speculation:"No source evidence or alpha conclusion. This bounded template tests research machinery.".into(),citations:vec![],
-                required_data:vec![format!("unadjusted action-free OHLCV dataset {dataset}")],expected_holding_period:"daily".into(),
+                required_data:vec![format!("unadjusted OHLCV dataset {dataset}; action evidence {actions:?}; missing evidence requires an explicitly action-free dataset")],expected_holding_period:"daily".into(),
                 applicable_regimes:vec!["unmeasured".into()],expected_transaction_frequency:"measure in frozen replay".into(),
                 failure_conditions:vec!["No net advantage over a predeclared baseline".into(),"Fragility to costs or parameter neighborhood".into()],
                 experimental_design:format!("Freeze all windows [{windows}] before execution on dataset {dataset}; exploratory diagnostics only, no promotion."),parents:vec![]
@@ -605,9 +681,16 @@ async fn execute() -> Result<()> {
             let hid = hypothesis_receipt["hypothesis"]
                 .as_str()
                 .ok_or_else(|| anyhow::anyhow!("hypothesis identity missing"))?;
-            let jobs = s
-                .queue(&dataset, &variants, &ExecutionConfig::default())
-                .await?;
+            let jobs = match actions {
+                Some(evidence) => {
+                    s.queue_actions(&dataset, &variants, &ExecutionConfig::default(), &evidence)
+                        .await?
+                }
+                None => {
+                    s.queue(&dataset, &variants, &ExecutionConfig::default())
+                        .await?
+                }
+            };
             println!(
                 "{}",
                 json!({"hypothesis":hid,"registered_trials":jobs,"provider":"deterministic_template","alpha_claim":false})
@@ -632,6 +715,7 @@ async fn execute() -> Result<()> {
         | Command::Fixture { .. }
         | Command::Backup { .. }
         | Command::Validation { .. }
+        | Command::ActionReview { .. }
         | Command::VerifyBackup { .. } => {
             unreachable!()
         }

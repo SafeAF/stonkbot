@@ -2,7 +2,7 @@
 
 A local quantitative research platform in Rust with authenticated Alpaca/Massive data adapters, protected once-only confirmation, and durable multi-sleeve internal-paper portfolio management. It retains immutable data and execution evidence and serves a read-only operator interface.
 
-**Live routing remains disabled.** Included histories and verification campaigns are synthetic. Free-tier Alpaca Basic/IEX is the default example, with Massive Basic as an alternative. Real-data adapters require locally configured credentials and explicit rights/entitlement declarations; no authenticated provider request or trade has been made. Protected reports can express only a separately reviewed conditional research claim and never authorize capital.
+**Live routing remains disabled.** Free Alpaca IEX acquisition has been exercised with locally configured credentials: a six-month SPY request produced 127 complete daily bars and two captured corporate actions. Verification campaigns remain synthetic. Corrected history and captured-action replay are exploratory; protected reports never authorize capital.
 
 The [architecture and phased plan](docs/planning/README.md), [implementation status](docs/implementation/STATUS.md), and [local operations guide](docs/operations/LOCAL.md) distinguish working features from unimplemented and unqualified gates.
 
@@ -58,7 +58,17 @@ scripts/kerrco-protected init
 scripts/kerrco-protected probe
 ```
 
-The example feed declaration deliberately fails validation: replace its false rights permissions, dates and zero expiry with your actual reviewed entitlement before either feed command. Acquired action snapshots do not certify an action-free history; unknown/action-dependent datasets remain blocked from replay. Portfolio events operate only on internal hypothetical capital.
+The example feed declaration deliberately fails validation: replace its false rights permissions, dates and zero expiry with your actual reviewed entitlement before either feed command. The [free Alpaca launcher](docs/operations/ALPACA.md) safely reads literal credentials from the user-selected private file and supports bounded backfill plans. Acquired snapshots do not certify an action-free history. [Action evidence](docs/implementation/ACTION_EVIDENCE.md) permits explicit captured-record replay after authenticated review, while retaining unknown completeness. Portfolio events operate only on internal hypothetical capital.
+
+The protected dashboard uses its own persisted database and port:
+
+```bash
+scripts/kerrco-protected web-start --port 8788
+scripts/kerrco-protected status
+scripts/kerrco-protected web-stop
+```
+
+Open **http://127.0.0.1:8788**. See [protected dashboard operations](docs/operations/PROTECTED_WEB.md).
 
 ## Verify
 
@@ -79,6 +89,6 @@ scripts/kerrco-local backup .runtime/backups/research-YYYYMMDD
 scripts/kerrco-local restore-check .runtime/backups/research-YYYYMMDD
 ```
 
-Financial amounts in result artifacts use exact integer micro-USD strings. Quantities are whole shares. Backtests use immediate internal cash settlement, not a qualified brokerage cash-account settlement model. Histories with corporate actions or unknown/adjusted prices cannot enter the application replay path; see the data contracts and limitations in the operations guide.
+Financial amounts in result artifacts use exact integer micro-USD strings. Quantities are whole shares. Backtests use immediate internal cash settlement, not a qualified brokerage cash-account settlement model. Unknown or action-dependent unadjusted histories require dataset-bound reviewed evidence and `--actions EVIDENCE_ID`; adjusted prices remain rejected. See [action replay semantics](docs/implementation/ACTIONS.md).
 
 Local state, caches, backups, logs and build products are ignored by Git. No remote push or deployment is part of this implementation.

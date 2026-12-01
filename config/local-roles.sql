@@ -30,3 +30,5 @@ GRANT SELECT ON quant_public.acquisitions TO kerrco_ingest;
 DO $$BEGIN IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='kerrco_ingest'AND(rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls))OR pg_has_role('kerrco_ingest','kerrco_admin','MEMBER') THEN RAISE EXCEPTION 'Unsafe ingest role flags or membership';END IF;END$$;
 GRANT SELECT ON quant.feed_provider_budgets TO kerrco_ingest;
 GRANT EXECUTE ON FUNCTION quant.reserve_feed_request(text,text,bigint) TO kerrco_ingest;
+-- Public acquired-data provenance supports explicit action evidence preparation.
+GRANT SELECT ON quant.acquisitions,quant.acquisition_pages,quant.action_evidence TO kerrco_research;

@@ -1,0 +1,145 @@
+{
+  "acquisition": "b4e20dc09d1511f6500257745adb8cb9e9d3b68fc298249de5b32a99a823b72d",
+  "acquisitions": [
+    {
+      "acquisition": "87e054676d0ce922045ec2242ae40b9c369c6bcecdcd9c2f72afda062cf3aec3",
+      "action_records": 0,
+      "calendar_hash": "e0a3efd4b6fcd3c373eb9be4051f6880fa401bbb2d29b9122eb489e6e6138db1",
+      "dataset": "ae1c102fa7171ffa1487a7480f160f390d0c3d37a01497f522548f4e76362d50",
+      "expected_bars": 8,
+      "input_hash": "9b4a87419b97fa1e60b95a161687f22586f0c96a75cb3f96ea76f8fdcfdd8ac1",
+      "missing_bars": 3,
+      "observed_bars": 5,
+      "provenance_hash": "a032d4c202e2cb71c484cd473b5da965401380b931e11689b3eee51166abd64d",
+      "qualified": false
+    },
+    {
+      "acquisition": "b4e20dc09d1511f6500257745adb8cb9e9d3b68fc298249de5b32a99a823b72d",
+      "action_records": 2,
+      "calendar_hash": "dcce7887780be8648194a1aa9d3dee4950331d5f25916ec8031db322c4999415",
+      "dataset": "dc2fca3740b485b654ffe96a4da2601ee554a3a4be45eeb425f29fcce345cfb7",
+      "expected_bars": 127,
+      "input_hash": "a4b9c0c7af68ffa9df2f889346c3e030028500e671560d21021b85514edc7c90",
+      "missing_bars": 0,
+      "observed_bars": 127,
+      "provenance_hash": "fef00bb52f7e8766c2211b8ff7cf885796d121c91eb6f797b3db8e34bab54a11",
+      "qualified": false
+    }
+  ],
+  "baseline": {
+    "action_evidence": "5e8e2a1cd82d355f891c852fb193d71e292c2b6086de11ee435545a5bf8012f0",
+    "action_phases": {
+      "ex_entitlement": 2,
+      "pay_cash": 1
+    },
+    "action_receipts": 3,
+    "action_result_hash": "cf10d9e589e5ff1c95c019f1a6dd527948ee03da7333b57ca4b0914f4b7b6d7b",
+    "action_stream_digest": "36c0a164603388787c6a85b490ff039eaf5fe26f1682523c07579357b168eb63",
+    "attempt": "action-attempt-2-1796165904258236632",
+    "experiment": "90d96ec6decb85d5d6f01cd41313548756043c1f2677863d6d5b4c6f906ec9b7",
+    "fills": 1,
+    "live_eligible": false,
+    "no_post_horizon_cash": true,
+    "outcome": "exploratory_complete",
+    "qualified": false,
+    "result_hash": "7eca5d727aba027c14e35ec62f416e90d3cc279fd6cf27bd0177c8396e8ca0a8",
+    "unpaid_claim_count": 1,
+    "unpaid_claims_remain_at_horizon": true,
+    "validation": "unqualified"
+  },
+  "completed_plan_retry": {
+    "additional_provider_requests": 0,
+    "after": {
+      "acquisitions": 2,
+      "completed": 2,
+      "requests": 11
+    },
+    "before": {
+      "acquisitions": 2,
+      "completed": 2,
+      "requests": 11
+    },
+    "invocations": 2
+  },
+  "dataset": "dc2fca3740b485b654ffe96a4da2601ee554a3a4be45eeb425f29fcce345cfb7",
+  "feed": "iex",
+  "finished_at": "2026-12-01T22:58:35.427993+00:00",
+  "live_enabled": false,
+  "proposal": {
+    "blockers": [],
+    "captured_actions": 2,
+    "dataset": "dc2fca3740b485b654ffe96a4da2601ee554a3a4be45eeb425f29fcce345cfb7",
+    "outside_scope_actions": 0,
+    "proposal_hash": "41d7751c3b5aec76558ef20aaf5e9da5c5f3f2c6681a1547f193731427109815",
+    "proposal_id": "2fd22b324461e97554648c60217f546215109c132273cdce8243bef481b58c63",
+    "qualified": false,
+    "reviewed": false
+  },
+  "provider": "alpaca",
+  "qualified": false,
+  "real_authenticated_transport": true,
+  "research_registration": {
+    "alpha_claim": false,
+    "hypothesis": "ca9e10974a30117c8f04805689a20a6947f380a0b7112d5cfd9a1ef5993444d2",
+    "provider": "deterministic_template",
+    "registered_trials": [
+      "55acfb74295a644b3a3e42dbdb12c93a559d8027adabe2cda8c7875e83b68257",
+      "4a19e25178be9a121775c33f992c03cce522f8456172495c6ab3263a3d65cc41",
+      "6a3577f5015b7b78142f0cf06619e458acfc11d5ac4c48b4d80198cd57a5fd53"
+    ]
+  },
+  "review": {
+    "action_evidence": "5e8e2a1cd82d355f891c852fb193d71e292c2b6086de11ee435545a5bf8012f0",
+    "action_stream": "36c0a164603388787c6a85b490ff039eaf5fe26f1682523c07579357b168eb63",
+    "captured_actions": 2,
+    "coverage_basis": "captured_provider_records_only",
+    "dataset": "dc2fca3740b485b654ffe96a4da2601ee554a3a4be45eeb425f29fcce345cfb7",
+    "live_eligible": false,
+    "qualified": false
+  },
+  "schema": "real-free-alpaca-operating-proof/1",
+  "workers": [
+    {
+      "action_evidence": "5e8e2a1cd82d355f891c852fb193d71e292c2b6086de11ee435545a5bf8012f0",
+      "action_receipts": 3,
+      "action_result_hash": "8cb2bd620a5dba8874dc505d1d46ce4b301eee34cc17e20b623cb2b8f56f73d9",
+      "action_stream_digest": "36c0a164603388787c6a85b490ff039eaf5fe26f1682523c07579357b168eb63",
+      "attempt": "action-attempt-2-1796165910298269379",
+      "experiment": "55acfb74295a644b3a3e42dbdb12c93a559d8027adabe2cda8c7875e83b68257",
+      "fills": 31,
+      "live_eligible": false,
+      "outcome": "exploratory_complete",
+      "qualified": false,
+      "result_hash": "3f4cf7d6c9ce8be757e1e3794b692d7a54ed86f73dc1aec2e3157f7852027391",
+      "validation": "unqualified"
+    },
+    {
+      "action_evidence": "5e8e2a1cd82d355f891c852fb193d71e292c2b6086de11ee435545a5bf8012f0",
+      "action_receipts": 3,
+      "action_result_hash": "5df168e6b58ed1149b6988657dbfe47eede514be514bc21fa6bd4feae2dbedd2",
+      "action_stream_digest": "36c0a164603388787c6a85b490ff039eaf5fe26f1682523c07579357b168eb63",
+      "attempt": "action-attempt-2-1796165912351909181",
+      "experiment": "4a19e25178be9a121775c33f992c03cce522f8456172495c6ab3263a3d65cc41",
+      "fills": 23,
+      "live_eligible": false,
+      "outcome": "exploratory_complete",
+      "qualified": false,
+      "result_hash": "900945d83a91ecb495acd4fe51cceb54bb8c44a1cf58670f17d49ac0997ddf44",
+      "validation": "unqualified"
+    },
+    {
+      "action_evidence": "5e8e2a1cd82d355f891c852fb193d71e292c2b6086de11ee435545a5bf8012f0",
+      "action_receipts": 3,
+      "action_result_hash": "3debb295f720282f037572965f5567b07fc34893d9ce15d0bc67bce416998653",
+      "action_stream_digest": "36c0a164603388787c6a85b490ff039eaf5fe26f1682523c07579357b168eb63",
+      "attempt": "action-attempt-2-1796165914421173695",
+      "experiment": "6a3577f5015b7b78142f0cf06619e458acfc11d5ac4c48b4d80198cd57a5fd53",
+      "fills": 24,
+      "live_eligible": false,
+      "outcome": "exploratory_complete",
+      "qualified": false,
+      "result_hash": "fba6a166aeb264e9045cb491f4efd06645cc01fd7b4f555a642d01ff5396eeb6",
+      "validation": "unqualified"
+    }
+  ]
+}

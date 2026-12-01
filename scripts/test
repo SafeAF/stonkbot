@@ -13,6 +13,8 @@ scripts/check-permissions
 cargo build --workspace --locked --offline
 python3 tests/reference/check_statistics.py
 python3 tests/portfolio_reference.py
+python3 tests/test_alpaca_launcher.py
+python3 tests/test_protected_web.py
 scripts/smoke
 scripts/kerrco-protected init
 scripts/kerrco-protected probe

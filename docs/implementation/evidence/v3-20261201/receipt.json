@@ -1,0 +1,16 @@
+{
+  "executable_sha256": "8278bf1ea138277284d7521b42ef26aa4fd8fd5df32cc65b7ab8d998f32ed230",
+  "exit_code": 0,
+  "finished_at": "2026-12-01T22:58:37.842839+00:00",
+  "independent_human_scientific_approval": false,
+  "live_enabled": false,
+  "log_sha256": "5aaf38b52bcc072ca812f1b6f254687904994d51ddc66003afe5b4d50fe426eb",
+  "predecessor_commit": "58d80455bfd8c154f568f5111f26079eb8de9445",
+  "schema": "local-canonical-verification/1",
+  "source_files": 71,
+  "source_manifest_sha256": "cf5f2882eadea8b2bfba7c4908a5076b034455c8e160f2ccebbbc7d27e75b002",
+  "source_unchanged": true,
+  "started_at": "2026-12-01T22:57:45.648374+00:00",
+  "strategy_qualification": false,
+  "synthetic_software_verification": true
+}

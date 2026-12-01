@@ -1,6 +1,6 @@
 # Historical market-data acquisition
 
-This implementation has authenticated Alpaca and Massive REST adapters. It does not contain provider credentials and has made no authenticated provider request during implementation. Offline response fixtures establish parser, resampling, quota, and persistence behavior; they do not establish an account's entitlement, the provider's current availability, or independent market-data quality.
+This implementation has authenticated Alpaca and Massive REST adapters. Source files contain no provider credentials. On December 1, 2026, the user authorized locally held Alpaca keys for free data and two finite IEX acquisitions succeeded. The six-month SPY history yielded 127 of 127 expected daily bars and two captured actions; a short SPY/IEF request retained three missing IEF intervals. These are real transport and ingestion observations, not independent market-data qualification. See [V3 verification](V3_VERIFICATION.md).
 
 ## Free-tier selection
 
@@ -15,7 +15,8 @@ Massive Stocks Basic is a free alternative for completed end-of-day history,
 with two years of history and five requests/minute. Its custom-bar endpoint is
 included in Basic; use an explicit licensed calendar and at least 12-second
 spacing. An account/API key is still required for either provider. No account,
-subscription, license acceptance, key or market call was created by this work.
+subscription, license acceptance or key was created by this work. Authenticated
+free IEX calls were made only after the user identified locally configured keys.
 Rights declarations must reflect the actual permitted personal/business use;
 a free access tier does not imply redistribution or unrestricted AI-use rights.
 
@@ -65,7 +66,7 @@ The adapter converts Alpaca calendar local open/close times with the IANA `Ameri
 
 Providers may omit bars when no qualifying trades occurred. Missing expected intervals therefore remain explicit coverage gaps, not automatically provider defects. The calendar is source-supplied and cannot establish instrument lifetime, exchange membership, halts, ticker identity continuity, or survivorship completeness by itself. Alpaca `asof=-` disables retrospective ticker alias mapping rather than silently applying today's identity mapping.
 
-Prices must be exactly representable as positive six-decimal fixed-point amounts; the parser accepts decimal exponent notation but rejects precision loss. Volumes must be exact nonnegative whole-share integers. OHLC relationships, timestamp alignment, duplicate conflicts, resource bounds, and calendar intervals are validated.
+Prices must be exactly representable as positive six-decimal fixed-point amounts; the parser preserves the original numeric JSON lexemes before numeric decoding, accepts decimal exponent notation and rejects precision loss. Volumes and millisecond timestamps are parsed as exact bounded integers without a floating point conversion. OHLC relationships, timestamp alignment, duplicate conflicts, resource bounds, and calendar intervals are validated.
 
 ## Historical availability and corporate actions
 
@@ -73,7 +74,7 @@ Output is always `availability_basis=provider_corrected_history`. `available_at=
 
 The acquisition snapshots all available Alpaca corporate-action types for the requested process-date interval, or Massive split/dividend records for the requested effective-date interval. Any returned action produces `corporate_action_basis=actions_present`. Empty results produce `unknown`, never `operator_asserted_action_free`.
 
-Alpaca corporate actions are filtered and ordered by process date, can arrive late, and have no guaranteed creation time. A process-date query therefore cannot prove the absence of an action effective within a price interval. Massive split/dividend snapshots also do not establish complete coverage of mergers, spin-offs, identity changes, delistings, or total returns. The existing replay contract rejects action-dependent or unknown-action intervals. No dividend, split, or point-in-time action accounting is manufactured by an acquisition.
+Alpaca corporate actions are filtered and ordered by process date, can arrive late, and have no guaranteed creation time. A process-date query therefore cannot prove the absence of an action effective within a price interval. Massive split/dividend snapshots also do not establish complete coverage of mergers, spin-offs, identity changes, delistings, or total returns. Ordinary replay rejects action-dependent or unknown-action intervals. The explicit [reviewed action path](ACTION_EVIDENCE.md) can apply supported captured records to unadjusted data without asserting complete coverage. No point-in-time action knowledge is manufactured by an acquisition.
 
 ## Durable acquisition and recovery
 
@@ -93,7 +94,28 @@ A response that exceeds a byte bound, disconnects partway through, or becomes in
 
 Offline unit tests cover DST boundaries, early close conversion, exact decimal conversion, nonintegral volume refusal, unrequested symbols, duplicate JSON keys, malicious pagination destinations, and complete-only resampling with explicit missing intervals. Three ignored PostgreSQL tests use injected mock transports to cover failed HTTP receipt retention, successful resume, cumulative quota refusal, immutable receipts, completed idempotence, stale-worker checkpoint/completion refusal followed by recovery, database-wide spacing across new request identities, and actual ingestion-role counter-reset/bucket-update denials. They require the dedicated `kerrco_quant_test` database, repository role grants, and migration 10. All three PostgreSQL tests and six offline unit tests passed during implementation.
 
-`feed-register REQUEST.json` registers a bounded, reviewable request without credentials or network I/O. `feed-acquire REQUEST.json` acquires or resumes that exact request, using credentials configured explicitly in the caller's environment. `APCA_API_KEY_ID` and `APCA_API_SECRET_KEY` are used for Alpaca; `MASSIVE_API_KEY` is used for Massive. Do not put credentials in request JSON or command-line arguments. A caller uses the dedicated ingestion database role. The read-only UI lists actual preregistrations and receipts and cannot supply credentials or advance a request.
+The later precision regressions pass original raw JSON through the real page
+decoder. Overprecise prices, fractional volumes that round to integers in f64,
+large integer boundaries and fractional millisecond timestamps fail closed.
+An already parsed floating-point `Value::Number` is refused by the authoritative
+numeric parser because its original precision has been lost.
+
+```bash
+scripts/kerrco-protected research feed-audit --acquisition ACQUISITION_ID
+```
+
+This read-only command reassembles an entire completed acquisition from exact
+archived response bytes under the current parser. It checks the request identity,
+accepted cursor chain, receipts, normalized input, calendar, coverage and
+provenance against their retained hashes. It issues zero network requests and
+does not replace identities or repair old results. A stricter parser that finds
+an earlier unsupported normalization blocks reuse rather than silently changing
+the dataset. Completed acquisition retries and action-evidence loading also
+perform this audit. Historical access entitlement is checked at archived receipt
+times; current storage/research rights must still permit the retained use.
+Latest full-suite results are recorded in [V3 verification](V3_VERIFICATION.md).
+
+`feed-register REQUEST.json` registers a bounded, reviewable request without credentials or network I/O. `feed-acquire REQUEST.json` acquires or resumes that exact request, using credentials configured explicitly in the caller's environment. `APCA_API_KEY_ID` / `APCA_API_SECRET_KEY` and the user's aliases `ALPACA_API_KEY` / `ALPACA_SECRET_KEY` are accepted for Alpaca; conflicting aliases fail without their values. `MASSIVE_API_KEY` is used for Massive. The [safe launcher](../operations/ALPACA.md) reads only the explicitly selected literal credential file. Do not put credentials in request JSON or command-line arguments. A caller uses the dedicated ingestion database role. The read-only UI lists actual preregistrations and receipts and cannot supply credentials or advance a request.
 
 All acquisition outputs and coverage reports have `qualified=false`. Successful parsing, raw archive verification, complete interval coverage, and an authenticated transport do not independently establish a data source's licensing, adjustment history, historical publication times, correctness, or suitability for protected validation.
 

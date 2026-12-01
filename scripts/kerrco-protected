@@ -3,7 +3,7 @@
 Host operator and kernel are trusted; untrusted research runs only inside bwrap.
 No sudo, system accounts, system service, broker key, or live activation is used.
 """
-import argparse,hashlib,json,os,re,resource,secrets,shutil,subprocess,sys,time
+import argparse,contextlib,fcntl,hashlib,http.client,json,os,re,resource,secrets,shutil,signal,stat,subprocess,sys,time
 from pathlib import Path
 from urllib.parse import urlencode
 ROOT=Path(__file__).resolve().parent.parent
@@ -15,6 +15,8 @@ PGSHARE=ROOT/'.cache/postgres/usr/share/postgresql/15'
 DB='kerrco_quant_protected'
 ROLES={'admin':'kerrco_admin','research':'kerrco_research','web':'kerrco_web','validator':'kerrco_validator','operator':'kerrco_validation_operator','ingest':'kerrco_ingest'}
 MARKER='kerrco-protected/1\n'
+WEB_RECEIPT='web-process.json'
+WEB_DEFAULT_PORT=8788
 
 def fail(message):raise SystemExit(message)
 def secure_dir(path):
@@ -55,6 +57,193 @@ def start():
     verify_identity()
     if not running():
         subprocess.run([str(PGBIN/'pg_ctl'),'-D',str(PGDATA),'-l',str(BASE/'postgres.log'),'-w','start'],check=True)
+
+def private_fd(path,flags):
+    fd=os.open(path,flags|os.O_NOFOLLOW|os.O_CLOEXEC,0o600)
+    info=os.fstat(fd)
+    if not stat.S_ISREG(info.st_mode) or info.st_uid!=os.getuid() or info.st_nlink!=1 or info.st_mode&0o077:
+        os.close(fd);fail('Unsafe protected web lifecycle file')
+    return fd
+
+@contextlib.contextmanager
+def web_lock():
+    verify_identity()
+    fd=private_fd(BASE/'web.lock',os.O_RDWR|os.O_CREAT)
+    try:
+        fcntl.flock(fd,fcntl.LOCK_EX)
+        yield
+    finally:os.close(fd)
+
+def proc_info(pid):
+    if type(pid) is not int or pid<=1:return None
+    try:
+        path=Path('/proc')/str(pid)
+        fields=(path/'stat').read_text().rsplit(')',1)[1].split()
+        raw=(path/'cmdline').read_bytes()
+        return {'pid':pid,'ppid':int(fields[1]),'start_time':int(fields[19]),
+                'state':fields[0],'uid':path.stat().st_uid,
+                'argv':[os.fsdecode(v) for v in raw.rstrip(b'\0').split(b'\0')] if raw else []}
+    except (OSError,ValueError,IndexError):return None
+
+def web_argv(port):
+    return [str(Path(sys.executable).absolute()),str(Path(__file__).resolve()),'web','serve','--port',str(port)]
+
+def port_number(value):
+    try:port=int(value)
+    except (TypeError,ValueError):raise argparse.ArgumentTypeError('Port must be an integer from 1024 through 65535')
+    if type(value) is bool or port<1024 or port>65535:raise argparse.ArgumentTypeError('Port must be an integer from 1024 through 65535')
+    return port
+
+def read_web_receipt():
+    path=BASE/WEB_RECEIPT
+    if not path.exists() and not path.is_symlink():return None
+    fd=private_fd(path,os.O_RDONLY)
+    with os.fdopen(fd,'r') as source:
+        body=source.read(4097)
+    if len(body)>4096:fail('Invalid protected web process receipt')
+    try:receipt=json.loads(body)
+    except ValueError:fail('Invalid protected web process receipt')
+    if not isinstance(receipt,dict) or receipt.get('schema')!='protected-web-process/1' or set(receipt)!={'schema','pid','start_time','port','started_at'}:fail('Invalid protected web process receipt')
+    if type(receipt['pid']) is not int or receipt['pid']<=1 or type(receipt['start_time']) is not int or receipt['start_time']<=0 or type(receipt['started_at']) is not int:fail('Invalid protected web process identity')
+    if type(receipt['port']) is not int:fail('Invalid protected web process port')
+    try:receipt['port']=port_number(receipt['port'])
+    except argparse.ArgumentTypeError:fail('Invalid protected web process port')
+    return receipt
+
+def web_identity(receipt):
+    current=proc_info(receipt['pid'])
+    if current is None or current['state']=='Z':return 'stopped'
+    if current['uid']!=os.getuid() or current['start_time']!=receipt['start_time'] or current['argv']!=web_argv(receipt['port']):return 'identity_mismatch'
+    return 'running'
+
+def web_health(port):
+    connection=http.client.HTTPConnection('127.0.0.1',port,timeout=1)
+    try:
+        connection.request('GET','/health',headers={'Host':f'127.0.0.1:{port}'})
+        response=connection.getresponse()
+        body=response.read(4097)
+        return response.status==200 and len(body)<=4096 and response.getheader('Content-Type','').split(';',1)[0].strip()=='application/json' and json.loads(body)=={'ok':True,'live_enabled':False}
+    except (OSError,ValueError,http.client.HTTPException):return False
+    finally:connection.close()
+
+def web_status(check_health=True):
+    receipt=read_web_receipt()
+    if receipt is None:return {'state':'stopped','pid':None,'port':None,'url':None,'healthy':False}
+    state=web_identity(receipt)
+    return {'state':state,'pid':receipt['pid'],'port':receipt['port'],'url':f"http://127.0.0.1:{receipt['port']}",
+            'healthy':state=='running' and check_health and web_health(receipt['port'])}
+
+def descendants(pid):
+    rows={}
+    for path in Path('/proc').iterdir():
+        if path.name.isdecimal():
+            row=proc_info(int(path.name))
+            if row and row['uid']==os.getuid() and row['state']!='Z':rows[row['pid']]=row
+    owned={pid};result=[]
+    while True:
+        found=[row for key,row in rows.items() if key not in owned and row['ppid'] in owned]
+        if not found:break
+        for row in found:owned.add(row['pid']);result.append(row)
+    return result
+
+def same_process(row):
+    current=proc_info(row['pid'])
+    return current is not None and current['state']!='Z' and current['uid']==row['uid'] and current['start_time']==row['start_time'] and current['argv']==row['argv']
+
+def stop_web_locked():
+    receipt=read_web_receipt()
+    if receipt is None:return
+    identity=web_identity(receipt)
+    if identity=='identity_mismatch':fail('Protected web PID identity mismatch; refusing all signals and leaving PostgreSQL running')
+    tracked=descendants(receipt['pid']) if identity=='running' else []
+    for sig,grace in [(signal.SIGINT,5),(signal.SIGTERM,3)]:
+        identity=web_identity(receipt)
+        if identity=='identity_mismatch':fail('Protected web PID identity changed; refusing signal and leaving PostgreSQL running')
+        if identity=='running':
+            # Recheck the complete parent identity immediately before signaling.
+            if web_identity(receipt)!='running':continue
+            try:os.kill(receipt['pid'],sig)
+            except ProcessLookupError:pass
+        deadline=time.monotonic()+grace
+        while time.monotonic()<deadline:
+            if web_identity(receipt)!='running' and not any(same_process(row) for row in tracked):break
+            time.sleep(.05)
+        if web_identity(receipt)=='stopped' and not any(same_process(row) for row in tracked):break
+        if sig==signal.SIGTERM:
+            # Only exact descendants captured while the parent was verified
+            # are eligible for cleanup. Never signal a process-group number
+            # or an unverified/reused PID.
+            for row in reversed(tracked):
+                if same_process(row):
+                    try:os.kill(row['pid'],signal.SIGTERM)
+                    except ProcessLookupError:pass
+            deadline=time.monotonic()+2
+            while time.monotonic()<deadline and any(same_process(row) for row in tracked):time.sleep(.05)
+    if web_identity(receipt)!='stopped' or any(same_process(row) for row in tracked):fail('Protected web did not stop within bounded grace; PostgreSQL left running')
+    (BASE/WEB_RECEIPT).unlink()
+
+def web_stop():
+    with web_lock():stop_web_locked()
+    print(json.dumps({'web':{'state':'stopped'},'database_preserved':True,'live_enabled':False}))
+
+def write_web_receipt(receipt):
+    path=BASE/(WEB_RECEIPT+'.new-'+str(os.getpid())+'-'+secrets.token_hex(8))
+    fd=private_fd(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL)
+    try:
+        with os.fdopen(fd,'w') as destination:
+            destination.write(json.dumps(receipt,sort_keys=True)+'\n');destination.flush();os.fsync(destination.fileno())
+        os.replace(path,BASE/WEB_RECEIPT)
+    finally:
+        if path.exists():path.unlink()
+    fd=os.open(BASE,os.O_RDONLY|os.O_DIRECTORY)
+    try:os.fsync(fd)
+    finally:os.close(fd)
+
+def web_start(port):
+    with web_lock():
+        receipt=read_web_receipt()
+        if receipt:
+            state=web_identity(receipt)
+            if state=='identity_mismatch':fail('Protected web PID identity mismatch; refusing replacement')
+            if state=='running':
+                if receipt['port']!=port:fail('Protected web already uses another port; use web-stop before changing it')
+                if not web_health(port):fail('Managed protected web is running but its loopback health check failed')
+                print(json.dumps({'web':web_status(),'database_preserved':True,'live_enabled':False}));return
+            (BASE/WEB_RECEIPT).unlink()
+        start()
+        verify_base()
+        if web_health(port):fail('Requested loopback port already serves an application; refusing to adopt it')
+        logfd=private_fd(BASE/'web.log',os.O_WRONLY|os.O_CREAT|os.O_APPEND)
+        try:
+            child=subprocess.Popen(web_argv(port),stdin=subprocess.DEVNULL,stdout=logfd,stderr=subprocess.STDOUT,
+                                   env={'PATH':'/usr/bin:/bin','LANG':'C.UTF-8','HOME':'/nonexistent','TMPDIR':'/tmp'},
+                                   start_new_session=True,close_fds=True)
+        finally:os.close(logfd)
+        current=proc_info(child.pid)
+        if current is None:fail('Protected web exited before its process identity could be recorded; inspect private web.log')
+        receipt={'schema':'protected-web-process/1','pid':child.pid,'start_time':current['start_time'],'port':port,'started_at':int(time.time())}
+        write_web_receipt(receipt)
+        deadline=time.monotonic()+15
+        while time.monotonic()<deadline:
+            if child.poll() is not None:break
+            if web_identity(receipt)=='running' and web_health(port):
+                print(json.dumps({'web':web_status(),'database_preserved':True,'live_enabled':False}));return
+            time.sleep(.1)
+        stop_web_locked()
+        fail('Protected web failed its bounded startup health check; inspect private web.log')
+
+def run_web_child(command,**kwargs):
+    child=subprocess.Popen(command,**kwargs)
+    previous={}
+    def forward(sig,_frame):
+        if child.poll() is None:
+            try:child.send_signal(sig)
+            except ProcessLookupError:pass
+    try:
+        for sig in [signal.SIGINT,signal.SIGTERM]:previous[sig]=signal.signal(sig,forward)
+        return child.wait()
+    finally:
+        for sig,handler in previous.items():signal.signal(sig,handler)
 def init():
     if any(p.is_symlink() for p in [ROOT/'.runtime',BASE,PGDATA,SOCKET,BASE/'FORMAT']):fail('Protected runtime paths must not be symlinks')
     if BASE.exists() and (BASE.is_symlink() or (not (BASE/'FORMAT').exists() and any(BASE.iterdir()))):fail('Refusing unrecognized existing protected state')
@@ -138,12 +327,13 @@ def sandbox(role,args,probe=False,selected_runner=None):
         if Path(path).exists():b+=['--ro-bind',path,path]
     if role in ['validator','operator']:
         b+=['--bind',str(BASE/'private/state'),'/work/state','--ro-bind',str(BASE/'private/inbox'),'/inbox']
+        if role=='operator':b+=['--ro-bind',str(BASE/'public/state'),'/research-state']
     else:
         b+=['--ro-bind' if role=='web' else '--bind',str(BASE/'public/state'),'/work/state',
             '--ro-bind',str(BASE/'public/inbox'),'/inbox']
     for key,value in env(role,True).items():b+=['--setenv',key,value]
     if role=='ingest':
-        for key in ['APCA_API_KEY_ID','APCA_API_SECRET_KEY','MASSIVE_API_KEY']:
+        for key in ['APCA_API_KEY_ID','APCA_API_SECRET_KEY','ALPACA_API_KEY','ALPACA_SECRET_KEY','MASSIVE_API_KEY']:
             if key in os.environ:b+=['--setenv',key,os.environ[key]]
     b+=['--chdir','/work/state','--']
     if probe:
@@ -157,7 +347,9 @@ def sandbox(role,args,probe=False,selected_runner=None):
         payload=('\0'.join(b[1:separator])+'\0').encode()
         with os.fdopen(os.dup(fd),'wb') as out:out.write(payload)
         os.lseek(fd,0,os.SEEK_SET)
-        return subprocess.run(['bwrap','--args',str(fd),'--',*b[separator+1:]],env={'PATH':'/usr/bin:/bin','LANG':'C.UTF-8'},preexec_fn=limits,close_fds=True,pass_fds=(fd,)).returncode
+        command=['bwrap','--args',str(fd),'--',*b[separator+1:]]
+        options={'env':{'PATH':'/usr/bin:/bin','LANG':'C.UTF-8'},'preexec_fn':limits,'close_fds':True,'pass_fds':(fd,)}
+        return run_web_child(command,**options) if role=='web' else subprocess.run(command,**options).returncode
     finally:os.close(fd)
 PROBE=r"""
 import json,os,pathlib,socket,subprocess
@@ -194,16 +386,31 @@ raise SystemExit(0 if all(checks.values()) else 1)
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--runner',help='Exact previously installed digest; validator profile only')
-    parser.add_argument('command',choices=['init','start','stop','status','research','validator','operator','ingest','web','probe'])
+    parser.add_argument('command',choices=['init','start','resume','stop','status','web-start','web-stop','research','validator','operator','ingest','web','probe'])
     parser.add_argument('args',nargs=argparse.REMAINDER)
     args=parser.parse_args()
     if args.command=='init':init();return
-    if args.command=='start':start();return
+    if args.command in ['start','resume']:
+        with web_lock():start()
+        return
+    if args.command=='web-start':
+        web_parser=argparse.ArgumentParser(prog='scripts/kerrco-protected web-start')
+        web_parser.add_argument('--port',type=port_number,default=WEB_DEFAULT_PORT)
+        web_args=web_parser.parse_args(args.args)
+        web_start(web_args.port);return
+    if args.command=='web-stop':
+        if args.args:parser.error('web-stop accepts no arguments')
+        web_stop();return
     if args.command=='stop':
         verify_identity()
-        if (PGDATA/'PG_VERSION').exists() and running():subprocess.run([str(PGBIN/'pg_ctl'),'-D',str(PGDATA),'-m','fast','-w','stop'],check=True)
+        with web_lock():
+            stop_web_locked()
+            if (PGDATA/'PG_VERSION').exists() and running():subprocess.run([str(PGBIN/'pg_ctl'),'-D',str(PGDATA),'-m','fast','-w','stop'],check=True)
         return
     if args.command=='status':
-        print(json.dumps({'initialized':(BASE/'FORMAT').exists(),'database_running':running() if PGDATA.exists() else False,'live_enabled':False}));return
+        initialized=(BASE/'FORMAT').exists()
+        if initialized:verify_identity()
+        print(json.dumps({'initialized':initialized,'database_running':running() if PGDATA.exists() else False,
+                          'web':web_status() if initialized else {'state':'stopped','pid':None,'port':None,'url':None,'healthy':False},'live_enabled':False}));return
     raise SystemExit(sandbox('research' if args.command=='probe' else args.command,args.args,probe=args.command=='probe',selected_runner=args.runner))
 if __name__=='__main__':main()

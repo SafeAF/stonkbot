@@ -1,0 +1,440 @@
+#!/usr/bin/env python3
+"""Finite free-IEX ingestion, with literal-only explicitly authorized secrets.
+
+This file never sources a shell startup file, accepts a program to execute,
+installs a scheduler, accepts provider terms, or activates order routing.
+"""
+import argparse
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import resource
+import selectors
+import signal
+import stat
+import subprocess
+import sys
+import time
+from urllib.parse import quote
+
+ROOT = Path(__file__).resolve().parent.parent
+MAX_FILE = 4 * 1024 * 1024
+MAX_OUTPUT = 8 * 1024 * 1024
+ALIASES = {
+    "APCA_API_KEY_ID": ("APCA_API_KEY_ID", "ALPACA_API_KEY"),
+    "APCA_API_SECRET_KEY": ("APCA_API_SECRET_KEY", "ALPACA_SECRET_KEY"),
+}
+NAMES = {name for group in ALIASES.values() for name in group}
+
+
+class SafeError(Exception):
+    """Messages are fixed text; never include credentials or file contents."""
+
+
+def checked_read(path, private=False):
+    """No symlink/FIFO reads; validate the opened inode before consuming bytes."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as stream:
+            info = os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid():
+                raise SafeError("Input must be a regular file owned by this user")
+            if private and (info.st_mode & 0o077 or info.st_nlink != 1):
+                raise SafeError("Credential file must be owner-only (chmod 600), without hard links")
+            if info.st_size > MAX_FILE:
+                raise SafeError("Input exceeds the finite file bound")
+            body = stream.read(MAX_FILE + 1)
+            if len(body) > MAX_FILE:
+                raise SafeError("Input exceeds the finite file bound")
+            return body
+    except OSError:
+        raise SafeError("Cannot safely open the requested input file") from None
+
+
+def literal_value(text, json_style=False):
+    text = text.strip()
+    # Shell expansion has no place in a literal credential declaration.
+    if not text or "$" in text or "`" in text or "\x00" in text:
+        raise SafeError("Credential declaration must contain only a literal value")
+    if text.startswith('"'):
+        try:
+            value, end = json.JSONDecoder().raw_decode(text)
+        except (ValueError, TypeError):
+            raise SafeError("Malformed literal credential declaration") from None
+        tail = text[end:].strip()
+    elif text.startswith("'") and not json_style:
+        end = text.find("'", 1)
+        if end < 0:
+            raise SafeError("Malformed literal credential declaration")
+        value, tail = text[1:end], text[end + 1:].strip()
+    elif not json_style:
+        match = re.fullmatch(r"([A-Za-z0-9_./:+@=\-]+)(?:\s+(#.*))?", text)
+        if not match:
+            raise SafeError("Credential declaration must contain only a literal value")
+        value, tail = match.group(1), ""
+    else:
+        raise SafeError("JSON-style credentials require quoted literal strings")
+    if json_style and tail.startswith(","):
+        tail = tail[1:].strip()
+    if tail and not tail.startswith("#"):
+        raise SafeError("Commands and compound credential declarations are refused")
+    if not isinstance(value, str) or not value or len(value) > 4096 or any(not 33 <= ord(c) <= 126 for c in value):
+        raise SafeError("Credential has an unsupported encoding or length")
+    return value
+
+
+def credentials(path, environ):
+    try:
+        source = checked_read(path, private=True).decode("utf-8")
+    except UnicodeError:
+        raise SafeError("Credential file must use UTF-8 literal declarations") from None
+    found = {}
+    for line in source.splitlines():
+        shell = re.match(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$", line)
+        json_line = re.match(r'^\s*"([A-Za-z_][A-Za-z0-9_]*)"\s*:\s*(.*)$', line)
+        match = shell or json_line
+        if not match or match.group(1) not in NAMES:
+            continue
+        name = match.group(1)
+        value = literal_value(match.group(2), json_style=bool(json_line and not shell))
+        if name in found and found[name] != value:
+            raise SafeError("Conflicting duplicate credential declarations")
+        found[name] = value
+    for name in NAMES:
+        if name in environ:
+            value = environ[name]
+            # Existing environment values are already literal, but remain bounded.
+            if not value or len(value) > 4096 or any(not 33 <= ord(c) <= 126 for c in value):
+                raise SafeError("Environment credential has an unsupported encoding or length")
+            if name in found and found[name] != value:
+                raise SafeError("Credential file conflicts with the existing environment")
+            found[name] = value
+    result = {}
+    for canonical, names in ALIASES.items():
+        values = {found[name] for name in names if name in found}
+        if len(values) > 1:
+            raise SafeError("Conflicting Alpaca credential aliases")
+        if not values:
+            raise SafeError("Both Alpaca literal credential declarations are required")
+        result[canonical] = values.pop()
+    return result
+
+
+def unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise SafeError("Duplicate JSON keys are refused")
+        result[key] = value
+    return result
+
+
+def read_json(path):
+    try:
+        return json.loads(checked_read(path), object_pairs_hook=unique_object,
+                          parse_constant=lambda _: (_ for _ in ()).throw(SafeError("Nonfinite JSON is refused")))
+    except (ValueError, UnicodeError):
+        raise SafeError("Input must contain valid strict JSON") from None
+
+
+def canonical(value):
+    return (json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n").encode()
+
+
+def checked_fields(value, allowed, label):
+    if not isinstance(value, dict) or not set(value).issubset(allowed):
+        raise SafeError("Unsupported fields in " + label + "; credentials do not belong in requests")
+
+
+def reject_credential_fields(value):
+    if isinstance(value, dict):
+        for key, child in value.items():
+            if key.strip().upper() in NAMES | {"MASSIVE_API_KEY", "PGPASSWORD", "PASSWORD", "API_KEY", "SECRET", "SECRET_KEY"}:
+                raise SafeError("Credential fields are refused in persisted acquisition inputs")
+            reject_credential_fields(child)
+    elif isinstance(value, list):
+        for child in value:
+            reject_credential_fields(child)
+
+
+def check_license_fields(value):
+    checked_fields(value, {"source", "reference", "permitted_use", "storage_permitted", "research_permitted", "ai_use_permitted", "redistribution_permitted", "expires_at"}, "source license")
+
+
+def request_body(path):
+    request = read_json(path)
+    reject_credential_fields(request)
+    if not isinstance(request, dict) or request.get("schema") != "feed-request/1" or request.get("provider") != "alpaca":
+        raise SafeError("Launcher accepts only feed-request/1 Alpaca requests")
+    if set(request) != {"schema", "provider", "symbols", "start_date", "end_date", "frequency", "entitlement", "limits", "calendar"}:
+        raise SafeError("Request has missing or unsupported fields; credentials do not belong in requests")
+    entitlement = request.get("entitlement")
+    if not isinstance(entitlement, dict) or entitlement.get("feed") != "iex":
+        raise SafeError("Free-data launcher requires explicit IEX; SIP is refused")
+    checked_fields(entitlement, {"reference", "attested_at", "expires_at", "history_start", "history_end", "feed", "minimum_delay_seconds", "license"}, "entitlement")
+    if "license" in entitlement:
+        check_license_fields(entitlement["license"])
+    limits = request.get("limits")
+    if not isinstance(limits, dict) or any(type(limits.get(k)) is not int or not 1 <= limits[k] <= 1000 for k in ("max_requests", "max_pages")):
+        raise SafeError("Request must declare finite request/page limits between 1 and 1000")
+    checked_fields(limits, {"max_requests", "max_pages", "max_page_bytes", "max_total_bytes", "max_rows", "minimum_interval_ms"}, "acquisition limits")
+    calendar = request.get("calendar")
+    if calendar is not None:
+        checked_fields(calendar, {"schema", "name", "timezone_reference", "source_reference", "license", "sessions"}, "session calendar")
+        if "license" in calendar:
+            check_license_fields(calendar["license"])
+        sessions = calendar.get("sessions")
+        if not isinstance(sessions, list):
+            raise SafeError("Session calendar must contain an explicit bounded session list")
+        for session in sessions:
+            checked_fields(session, {"date", "open", "close"}, "calendar session")
+    # The native adapter performs the full dates, rights, expiry, bytes and row checks.
+    return canonical(request)
+
+
+def secure_dir(path):
+    if path.is_symlink():
+        raise SafeError("Runtime directories must not be symlinks")
+    path.mkdir(mode=0o700, exist_ok=True)
+    info = path.stat()
+    if not path.is_dir() or info.st_uid != os.getuid() or info.st_mode & 0o077:
+        raise SafeError("Runtime directory ownership or permissions are unsafe")
+
+
+def base_dir(profile):
+    secure_dir(ROOT / ".runtime")
+    if profile == "protected":
+        base = ROOT / ".runtime/protected"
+        if not (base / "FORMAT").is_file() or (base / "FORMAT").read_text() != "kerrco-protected/1\n":
+            raise SafeError("Initialize the protected runtime before ingestion")
+        secure_dir(base)
+        secure_dir(base / "public")
+        return base / "public"
+    base = ROOT / ".runtime" / profile
+    secure_dir(base)
+    return base
+
+
+def write_once(path, body):
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_CLOEXEC | os.O_NOFOLLOW, 0o400)
+    except FileExistsError:
+        if checked_read(path) != body:
+            raise SafeError("Existing immutable input differs from its identity")
+        return
+    except OSError:
+        raise SafeError("Cannot create an immutable staged input") from None
+    with os.fdopen(fd, "wb") as stream:
+        stream.write(body)
+        stream.flush()
+        os.fsync(stream.fileno())
+    directory_fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(directory_fd)
+    finally:
+        os.close(directory_fd)
+
+
+def stage(profile, body):
+    inbox = base_dir(profile) / "inbox"
+    secure_dir(inbox)
+    name = hashlib.sha256(body).hexdigest() + ".json"
+    path = inbox / name
+    write_once(path, body)
+    return "/inbox/" + name if profile == "protected" else str(path)
+
+
+def exclude_credentials(body, secret_values):
+    text = body.decode("utf-8")
+    for value in secret_values.values():
+        if value in text or json.dumps(value)[1:-1] in text:
+            raise SafeError("Credential material is refused in persisted acquisition inputs")
+
+
+def clean_environment(secret_values=None):
+    return {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "HOME": str(Path.home()), **(secret_values or {})}
+
+
+def redact(body, secret_values):
+    text = body.decode("utf-8", errors="replace")
+    variants = set()
+    for value in secret_values.values():
+        variants.update((value, quote(value, safe=""), json.dumps(value)[1:-1]))
+    for value in sorted(variants, key=len, reverse=True):
+        text = text.replace(value, "[REDACTED]")
+    return text
+
+
+def stop_child(child):
+    try:
+        os.killpg(child.pid, signal.SIGTERM)
+        child.wait(timeout=5)
+    except ProcessLookupError:
+        pass
+    except subprocess.TimeoutExpired:
+        os.killpg(child.pid, signal.SIGKILL)
+        child.wait()
+
+
+def dispatch(profile, operation, staged, secret_values, timeout):
+    command = "feed-register" if operation == "register" else "feed-acquire"
+    if profile == "protected":
+        argv = [str(ROOT / "scripts/kerrco-protected"), "ingest", command, staged]
+    else:
+        argv = [str(ROOT / "scripts/kerrco-local"), "run", command, staged]
+    environment = clean_environment(secret_values)
+    if profile != "protected":
+        environment["KERRCO_PROFILE"] = profile
+    try:
+        child = subprocess.Popen(argv, env=environment, stdin=subprocess.DEVNULL,
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                 close_fds=True, start_new_session=True)
+    except OSError:
+        raise SafeError("Cannot start the fixed ingestion wrapper") from None
+    selector = selectors.DefaultSelector()
+    output = {child.stdout: bytearray(), child.stderr: bytearray()}
+    for pipe in output:
+        selector.register(pipe, selectors.EVENT_READ)
+    deadline = time.monotonic() + timeout
+    try:
+        while selector.get_map():
+            if time.monotonic() >= deadline:
+                stop_child(child)
+                raise SafeError("Finite ingestion wall-clock bound reached; inspect the retained acquisition before resuming")
+            for key, _ in selector.select(timeout=min(0.2, max(0, deadline - time.monotonic()))):
+                chunk = os.read(key.fileobj.fileno(), 65536)
+                if not chunk:
+                    selector.unregister(key.fileobj)
+                    continue
+                output[key.fileobj].extend(chunk)
+                if sum(map(len, output.values())) > MAX_OUTPUT:
+                    stop_child(child)
+                    raise SafeError("Ingestion output exceeded its finite bound")
+        code = child.wait(timeout=max(0.01, deadline - time.monotonic()))
+        sys.stdout.write(redact(output[child.stdout], secret_values))
+        sys.stderr.write(redact(output[child.stderr], secret_values))
+        return code
+    except (KeyboardInterrupt, subprocess.TimeoutExpired):
+        stop_child(child)
+        raise SafeError("Ingestion interrupted; its durable request allowance is not refunded") from None
+    finally:
+        selector.close()
+        child.stdout.close()
+        child.stderr.close()
+
+
+def atomic_state(path, value):
+    temporary = path.with_suffix(".next")
+    if temporary.exists() or temporary.is_symlink():
+        raise SafeError("Unrecognized pending plan checkpoint; inspect it before resuming")
+    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "wb") as stream:
+        stream.write(canonical(value)); stream.flush(); os.fsync(stream.fileno())
+    os.replace(temporary, path)
+    fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def run_plan(args, secret_values):
+    plan = read_json(args.plan)
+    fields = {"schema", "requests", "max_attempts", "not_before", "expires_at", "minimum_interval_seconds"}
+    if not isinstance(plan, dict) or set(plan) != fields or plan.get("schema") != "alpaca-acquisition-plan/1":
+        raise SafeError("Unsupported finite acquisition-plan schema")
+    if not isinstance(plan["requests"], list) or not 1 <= len(plan["requests"]) <= 32 or any(not isinstance(p, str) or not p for p in plan["requests"]):
+        raise SafeError("Plan must contain between 1 and 32 explicit request paths")
+    if any(type(plan[k]) is not int for k in ("max_attempts", "not_before", "expires_at", "minimum_interval_seconds")):
+        raise SafeError("Plan bounds must be exact integers")
+    if not len(plan["requests"]) <= plan["max_attempts"] <= 64 or not 60 <= plan["minimum_interval_seconds"] <= 86400 or not 0 < plan["expires_at"] - plan["not_before"] <= 31 * 86400:
+        raise SafeError("Plan has unsupported attempt, interval or expiry bounds")
+    # Freeze exact request bytes as part of the plan; replacing a source file
+    # cannot silently change a retained queue or start its quotas over.
+    bodies = [request_body(Path(args.plan).resolve().parent / p) for p in plan["requests"]]
+    frozen = {"plan": plan, "requests": [json.loads(b) for b in bodies], "profile": args.profile}
+    body = canonical(frozen)
+    if len(body) > MAX_FILE:
+        raise SafeError("Frozen acquisition plan exceeds the finite file bound")
+    exclude_credentials(body, secret_values)
+    identity = hashlib.sha256(body).hexdigest()
+    directory = base_dir(args.profile) / "acquisition-plans"
+    secure_dir(directory)
+    source_id = hashlib.sha256(str(Path(args.plan).resolve()).encode()).hexdigest()
+    # A recurring invocation at the same plan path must keep exactly the same
+    # frozen inputs. A changed queue requires a deliberately new plan path.
+    write_once(directory / (source_id + ".binding.json"), canonical({"schema": "alpaca-plan-binding/1", "plan_id": identity}))
+    write_once(directory / (identity + ".json"), body)
+    lock_path = directory / (identity + ".lock")
+    fd = os.open(lock_path, os.O_RDWR | os.O_CREAT | os.O_CLOEXEC | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "r+") as lock:
+        info = os.fstat(lock.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+            raise SafeError("Plan lock ownership or permissions are unsafe")
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise SafeError("This finite acquisition plan is already running") from None
+        path = directory / (identity + ".state.json")
+        state = read_json(path) if path.exists() else {"schema": "alpaca-plan-state/1", "plan_id": identity, "attempts": 0, "next_index": 0, "next_allowed_at": plan["not_before"], "receipts": []}
+        if not isinstance(state, dict) or state.get("schema") != "alpaca-plan-state/1" or state.get("plan_id") != identity or type(state.get("attempts")) is not int or type(state.get("next_index")) is not int or type(state.get("next_allowed_at")) is not int or not isinstance(state.get("receipts"), list) or not 0 <= state["next_index"] <= len(bodies) or not 0 <= state["attempts"] <= plan["max_attempts"] or state["next_index"] > state["attempts"] or len(state["receipts"]) != state["attempts"]:
+            raise SafeError("Finite plan checkpoint identity or counters are invalid")
+        now = int(time.time())
+        status = "completed" if state["next_index"] == len(bodies) else "exhausted" if state["attempts"] >= plan["max_attempts"] else "expired" if now >= plan["expires_at"] else "not_due" if now < max(plan["not_before"], state["next_allowed_at"]) else "due"
+        if status != "due":
+            print(json.dumps({"schema": "alpaca-plan-status/1", "plan_id": identity, "state": status, "attempts": state["attempts"], "next_index": state["next_index"], "next_allowed_at": state["next_allowed_at"], "provider_requests_this_invocation": 0}))
+            return 0
+        staged = stage(args.profile, bodies[state["next_index"]])
+        state["attempts"] += 1
+        state["next_allowed_at"] = now + plan["minimum_interval_seconds"]
+        receipt = {"attempt": state["attempts"], "index": state["next_index"], "started_at": now, "state": "started"}
+        state["receipts"].append(receipt)
+        atomic_state(path, state)  # Spend before invoking the network-enabled child.
+        code = dispatch(args.profile, "acquire", staged, secret_values, args.timeout_seconds)
+        receipt.update({"state": "completed" if code == 0 else "failed", "exit_code": code, "finished_at": int(time.time())})
+        if code == 0:
+            state["next_index"] += 1
+        atomic_state(path, state)
+        return code
+
+
+def main(argv=None):
+    # Disable memory core dumps before reading the explicit credential file.
+    # The protected child separately enforces this limit inside its sandbox.
+    try:
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    except (OSError, ValueError):
+        raise SafeError("Cannot disable credential-process core dumps") from None
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--credentials-file", type=Path, default=Path.home() / ".bashrc", help="Explicit literal-only owner-private input; never sourced")
+    parser.add_argument("--profile", choices=("protected", "dev", "test"), default="protected")
+    parser.add_argument("--timeout-seconds", type=int, default=900)
+    sub = parser.add_subparsers(dest="operation", required=True)
+    sub.add_parser("check", help="Check literal credentials only; no network or credential output")
+    for name in ("register", "acquire"):
+        sub.add_parser(name).add_argument("request", type=Path)
+    sub.add_parser("run-plan").add_argument("plan", type=Path)
+    args = parser.parse_args(argv)
+    if not 1 <= args.timeout_seconds <= 3600:
+        raise SafeError("Wall-clock bound must be between 1 and 3600 seconds")
+    secret_values = {} if args.operation == "register" else credentials(args.credentials_file, os.environ)
+    if args.operation == "check":
+        print(json.dumps({"credentials": "configured", "literal_only": True, "provider_requests": 0}))
+        return 0
+    if args.operation == "run-plan":
+        return run_plan(args, secret_values)
+    body = request_body(args.request)
+    exclude_credentials(body, secret_values)
+    staged = stage(args.profile, body)
+    return dispatch(args.profile, args.operation, staged, secret_values, args.timeout_seconds)
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except SafeError as error:
+        print("kerrco-alpaca: " + str(error), file=sys.stderr)
+        raise SystemExit(2)

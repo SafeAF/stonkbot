@@ -1,0 +1,160 @@
+{
+  "development_preserved": {
+    "after": {
+      "budgets": [],
+      "datasets": 1,
+      "experiments": 7,
+      "hosted_ai_enabled": false,
+      "hypotheses": 1,
+      "jobs": [
+        {
+          "attempts": 1,
+          "fence": 1,
+          "id": "b9e2fc579e74a7103c7ad77c6364ffc0ff278e8785236cf3a3e0ac4ca155acb0",
+          "kind": "exploratory_replay",
+          "state": "completed"
+        },
+        {
+          "attempts": 1,
+          "fence": 1,
+          "id": "6d9bb764dc119935c0382fd4964f9d4634738334768c60ee39ae10ef40c73e12",
+          "kind": "exploratory_replay",
+          "state": "completed"
+        },
+        {
+          "attempts": 1,
+          "fence": 1,
+          "id": "7904abdb544a4cade291995d546dfdcb8c35a5a8d79e67a9081b9cd5adc672b1",
+          "kind": "exploratory_replay",
+          "state": "completed"
+        }
+      ],
+      "live_enabled": false,
+      "strategies": 5
+    },
+    "before": {
+      "budgets": [],
+      "datasets": 1,
+      "experiments": 7,
+      "hosted_ai_enabled": false,
+      "hypotheses": 1,
+      "jobs": [
+        {
+          "attempts": 1,
+          "fence": 1,
+          "id": "b9e2fc579e74a7103c7ad77c6364ffc0ff278e8785236cf3a3e0ac4ca155acb0",
+          "kind": "exploratory_replay",
+          "state": "completed"
+        },
+        {
+          "attempts": 1,
+          "fence": 1,
+          "id": "6d9bb764dc119935c0382fd4964f9d4634738334768c60ee39ae10ef40c73e12",
+          "kind": "exploratory_replay",
+          "state": "completed"
+        },
+        {
+          "attempts": 1,
+          "fence": 1,
+          "id": "7904abdb544a4cade291995d546dfdcb8c35a5a8d79e67a9081b9cd5adc672b1",
+          "kind": "exploratory_replay",
+          "state": "completed"
+        }
+      ],
+      "live_enabled": false,
+      "strategies": 5
+    },
+    "health_status": 200,
+    "same_registry": true
+  },
+  "development_restore": {
+    "accepted_results_verified": 5,
+    "backup": "/home/sam/source/stonkbot/.runtime/backups/pre-real-data-v3-20261201",
+    "datasets_verified": 1,
+    "live_enabled": false,
+    "passed": true,
+    "registry_sha256": "77510e3aefdb6f650f23758aa92a5645bb7f7604778b75a2e1f87f9f5fe8a240",
+    "restored_state": "/home/sam/source/stonkbot/.runtime/restore-proof-a1uc6s07/state",
+    "schema": "restore-proof/1"
+  },
+  "finished_at": 1796165130,
+  "live_enabled": false,
+  "protected_backup": {
+    "all_file_checksums_match": true,
+    "database_dump_readable": true,
+    "disclosure_state_stable_during_original_capture": true,
+    "files_verified": 6,
+    "path": "/home/sam/source/stonkbot/.runtime/protected/private/backups/pre-real-data-v3-20261201",
+    "prior_disclosure_identity_state_and_fence_unchanged": true,
+    "prior_disclosure_rows_preserved": 6,
+    "restore_tested": false
+  },
+  "protected_http": {
+    "before_restart": {
+      "budgets": [],
+      "datasets": 2,
+      "experiments": 4,
+      "hosted_ai_enabled": false,
+      "hypotheses": 1,
+      "jobs": [
+        {
+          "attempts": 1,
+          "fence": 1,
+          "id": "7054ab164d68dc2e95ff6342117e58104a69858d37c8a95deb0d48241cf5a53b",
+          "kind": "exploratory_action_replay",
+          "state": "completed"
+        },
+        {
+          "attempts": 1,
+          "fence": 1,
+          "id": "e3860efd2b79288c5384855ed68b4eabf62555cd059da5fcf3c12971ee5da7da",
+          "kind": "exploratory_action_replay",
+          "state": "completed"
+        },
+        {
+          "attempts": 1,
+          "fence": 1,
+          "id": "800331adb59085530f3ecce6316fa19c30a779ddcd6b7a4dd7025ce220e85ff0",
+          "kind": "exploratory_action_replay",
+          "state": "completed"
+        }
+      ],
+      "live_enabled": false,
+      "strategies": 4
+    },
+    "foreign_host_denied": true,
+    "post_denied": true,
+    "statuses": {
+      "/": 200,
+      "/acquisitions": 200,
+      "/acquisitions/b4e20dc09d1511f6500257745adb8cb9e9d3b68fc298249de5b32a99a823b72d": 200,
+      "/api/status": 200,
+      "/datasets": 200,
+      "/health": 200,
+      "/knowledge": 200,
+      "/portfolios": 200,
+      "/reports": 200,
+      "/reports/cf10d9e589e5ff1c95c019f1a6dd527948ee03da7333b57ca4b0914f4b7b6d7b": 200,
+      "/research": 200
+    }
+  },
+  "protected_lifecycle": {
+    "database_preserved": true,
+    "descendants_stopped": true,
+    "idempotent_start": true,
+    "listener_stopped": true,
+    "restarted": {
+      "database_preserved": true,
+      "live_enabled": false,
+      "web": {
+        "healthy": true,
+        "pid": 2718140,
+        "port": 8788,
+        "state": "running",
+        "url": "http://127.0.0.1:8788"
+      }
+    },
+    "status_preserved": true
+  },
+  "schema": "v3-preserved-operating-proof/1"
+}

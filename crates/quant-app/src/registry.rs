@@ -15,6 +15,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../../../migrations/research/0009_validation_lineage.sql"),
     include_str!("../../../migrations/research/0010_feed_quotas.sql"),
     include_str!("../../../migrations/research/0011_validation_lineage_review.sql"),
+    include_str!("../../../migrations/research/0012_action_evidence.sql"),
 ];
 #[derive(Clone)]
 pub struct Registry {

@@ -185,7 +185,8 @@ impl Service {
             return Ok(None);
         };
         let result = async {
-            if job.kind != "exploratory_replay" || job.payload["build_digest"] != self.build_digest
+            if !["exploratory_replay", "exploratory_action_replay"].contains(&job.kind.as_str())
+                || job.payload["build_digest"] != self.build_digest
             {
                 bail!("job kind/build identity mismatch")
             }
@@ -197,20 +198,46 @@ impl Service {
                 .ok_or_else(|| anyhow::anyhow!("job experiment missing"))?;
             let strategy: Strategy = serde_json::from_value(job.payload["strategy"].clone())?;
             let config: ExecutionConfig = serde_json::from_value(job.payload["config"].clone())?;
-            if job.id != experiment
-                || self.register(dataset, &strategy, &config).await? != experiment
-            {
+            let evidence = if job.kind == "exploratory_action_replay" {
+                Some(
+                    job.payload["action_evidence"]
+                        .as_str()
+                        .ok_or_else(|| anyhow::anyhow!("job action evidence missing"))?,
+                )
+            } else {
+                None
+            };
+            let registered = match evidence {
+                Some(evidence) => {
+                    let reviewed =
+                        crate::actions::load(self.registry.pool(), &self.store, evidence, dataset)
+                            .await?;
+                    let stream = reviewed.stream.id().map_err(anyhow::Error::msg)?;
+                    if job.payload["action_stream_digest"].as_str() != Some(stream.as_str()) {
+                        bail!("job action stream identity mismatch");
+                    }
+                    self.register_action_replay(dataset, &strategy, &config, evidence)
+                        .await?
+                }
+                None => self.register(dataset, &strategy, &config).await?,
+            };
+            if job.id != experiment || registered != experiment {
                 bail!("worker payload differs from immutable experiment identity");
             }
 
-            self.execute_registered(
-                experiment,
-                dataset,
-                &strategy,
-                &config,
-                Some((&job.id, worker, job.fence)),
-            )
-            .await
+            let owner = Some((job.id.as_str(), worker, job.fence));
+            match evidence {
+                Some(evidence) => {
+                    self.execute_registered_actions(
+                        experiment, dataset, &strategy, &config, evidence, owner,
+                    )
+                    .await
+                }
+                None => {
+                    self.execute_registered(experiment, dataset, &strategy, &config, owner)
+                        .await
+                }
+            }
         }
         .await;
         match result {

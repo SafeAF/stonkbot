@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+pub mod actions;
 pub mod data;
 pub mod identity;
 pub mod ledger;
