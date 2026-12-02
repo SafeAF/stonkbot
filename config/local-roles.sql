@@ -91,3 +91,10 @@ DO $$BEGIN IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='kerrco_validation_ope
  GRANT EXECUTE ON FUNCTION quant.ai_source_for_review(text),quant.approve_ai_source(text,text,jsonb,text,text,bigint,bigint,text),quant.revoke_ai_source(text,text,text,text)TO kerrco_validation_operator;
  GRANT EXECUTE ON FUNCTION quant.approve_model_request(text,text,jsonb,text,text,bigint,bigint,text),quant.revoke_model_request(text,text,text,text)TO kerrco_validation_operator;
 END IF;END$$;
+
+GRANT SELECT,INSERT ON quant.prospective_plans,quant.prospective_ticks,quant.prospective_endings TO kerrco_research;
+GRANT SELECT ON quant.paper_stream_plans,quant.paper_stream_attempts,quant.paper_stream_preflights,quant.paper_stream_frames,quant.paper_stream_endings,quant.paper_stream_recovery_links,quant.paper_stream_handoffs TO kerrco_broker;
+GRANT INSERT ON quant.paper_stream_plans,quant.paper_stream_preflights,quant.paper_stream_frames,quant.paper_stream_endings,quant.paper_stream_recovery_links,quant.paper_stream_handoffs TO kerrco_broker;
+GRANT EXECUTE ON FUNCTION quant.reserve_paper_stream(text,text) TO kerrco_broker;
+
+GRANT EXECUTE ON FUNCTION quant.valid_prospective_shape(jsonb) TO kerrco_research;

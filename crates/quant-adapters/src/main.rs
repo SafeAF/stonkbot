@@ -13,7 +13,11 @@ mod model_adapters;
 mod observed_cli;
 mod orchestration_cli;
 mod paper_recovery;
+mod paper_stream;
 mod portfolio_cli;
+mod prospective_cli;
+mod research_sources;
+mod research_sources_cli;
 mod service;
 mod store;
 mod validation_cli;
@@ -45,6 +49,18 @@ struct Args {
 }
 #[derive(Subcommand)]
 enum Command {
+    Prospective {
+        #[command(subcommand)]
+        command: prospective_cli::Command,
+    },
+    PaperStream {
+        #[command(subcommand)]
+        command: paper_stream::Command,
+    },
+    ResearchSources {
+        #[command(subcommand)]
+        command: research_sources_cli::Command,
+    },
     Observed {
         #[command(subcommand)]
         command: observed_cli::Command,
@@ -451,6 +467,24 @@ async fn execute() -> Result<()> {
     let url=args.database_url.or_else(||std::env::var("KERRCO_DATABASE_URL").ok()).ok_or_else(||anyhow::anyhow!("set KERRCO_DATABASE_URL to the dedicated local kerrco_ database, or use scripts/kerrco-local"))?;
     let s = Service::new(store, &url).await?;
     match args.command {
+        Command::Prospective { command } => {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&prospective_cli::execute(command, &s).await?)?
+            );
+        }
+        Command::PaperStream { command } => {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&paper_stream::execute(command, &s).await?)?
+            );
+        }
+        Command::ResearchSources { command } => {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&research_sources_cli::execute(command, &s).await?)?
+            );
+        }
         Command::Observed { command } => {
             println!(
                 "{}",

@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""Finite protected PAPER observation commands; no order or live capability.
+
+Only check/capture read literal Alpaca credentials. Plans are staged into the
+private execution inbox, never the research inbox. No startup file is sourced.
+"""
+import argparse
+import hashlib
+import importlib.machinery
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import resource
+import signal
+import sys
+
+ROOT = Path(__file__).resolve().parent.parent
+loader = importlib.machinery.SourceFileLoader("paper_stream_broker_wrapper", str(ROOT / "scripts/kerrco-broker"))
+spec = importlib.util.spec_from_loader(loader.name, loader)
+broker = importlib.util.module_from_spec(spec)
+loader.exec_module(broker)
+literal = broker.literal
+SafeError = literal.SafeError
+FIELDS = {"schema", "lane_id", "account_id", "bundle_id", "build_hash", "not_before", "expires_at", "license",
+          "max_connections", "max_wall_seconds", "max_frames", "max_frame_bytes", "max_total_bytes",
+          "maximum_idle_seconds", "minimum_interval_seconds", "predecessor_plan_id"}
+
+
+def digest(value):
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value):
+        raise SafeError("An exact lowercase SHA256 identity is required")
+    return value
+
+
+def stage(path, handoff):
+    body = literal.checked_read(path)
+    if len(body) > 65536:
+        raise SafeError("Paper observation plan exceeds 64KiB")
+    try:
+        value = json.loads(body, object_pairs_hook=literal.unique_object,
+                           parse_constant=lambda _: (_ for _ in ()).throw(SafeError("Nonfinite JSON is refused")))
+    except (ValueError, UnicodeError):
+        raise SafeError("Input must contain valid strict JSON") from None
+    literal.reject_credential_fields(value)
+    if not isinstance(value, dict) or set(value) != FIELDS or value.get("schema") != "paper-stream-plan/1":
+        raise SafeError("Exact paper-stream-plan/1 fields are required")
+    for field in ("lane_id", "bundle_id", "build_hash"):
+        digest(value[field])
+    broker.identifier(value["account_id"], "paper account", 128)
+    predecessor = value["predecessor_plan_id"]
+    if predecessor is not None:
+        digest(predecessor)
+    if handoff != (predecessor is not None):
+        raise SafeError("A later observation plan requires the explicit handoff command")
+    literal.check_license_fields(value["license"])
+    if value["license"]["ai_use_permitted"] is not False or value["license"]["redistribution_permitted"] is not False:
+        raise SafeError("Private account evidence must forbid AI use and redistribution")
+    wall = value["max_wall_seconds"]
+    if isinstance(wall, bool) or not isinstance(wall, int) or not 1 <= wall <= 3600:
+        raise SafeError("Paper observation wall bound must be 1 to 3600 seconds")
+    base = ROOT / ".runtime/protected"
+    if literal.checked_read(base / "FORMAT") != b"kerrco-protected/1\n":
+        raise SafeError("Initialize the protected runtime before staging broker observations")
+    for directory in (ROOT / ".runtime", base, base / "execution", base / "execution/inbox"):
+        literal.secure_dir(directory)
+    body = literal.canonical(value)
+    name = "paper-stream-" + hashlib.sha256(body).hexdigest() + ".json"
+    literal.write_once(base / "execution/inbox" / name, body)
+    return "/inbox/" + name
+
+
+def dispatch(native, secrets, timeout):
+    # Reuse the existing bounded output/redaction/process-group cleanup, with
+    # the identical fixed protected broker profile and no endpoint argument.
+    def interrupted(_signal, _frame):
+        raise KeyboardInterrupt
+    previous = {sig: signal.getsignal(sig) for sig in (signal.SIGINT, signal.SIGTERM)}
+    try:
+        for sig in previous:
+            signal.signal(sig, interrupted)
+        return broker.dispatch(native, secrets, timeout)
+    finally:
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
+
+
+def main(argv=None):
+    os.umask(0o077)
+    try:
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    except (OSError, ValueError):
+        raise SafeError("Cannot disable credential-process core dumps") from None
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--credentials-file", type=Path, default=Path.home() / ".bashrc")
+    parser.add_argument("--timeout-seconds", type=int, default=120)
+    sub = parser.add_subparsers(dest="operation", required=True)
+    sub.add_parser("check")
+    sub.add_parser("register").add_argument("input", type=Path)
+    capture = sub.add_parser("capture")
+    capture.add_argument("plan")
+    capture.add_argument("--account", required=True)
+    sub.add_parser("status").add_argument("plan", nargs="?")
+    sub.add_parser("close").add_argument("attempt")
+    link = sub.add_parser("link-recovery")
+    link.add_argument("plan")
+    link.add_argument("recovery_result")
+    handoff = sub.add_parser("handoff")
+    handoff.add_argument("input", type=Path)
+    handoff.add_argument("--recovery-link", required=True)
+    args = parser.parse_args(argv)
+    if not 1 <= args.timeout_seconds <= 3620:
+        raise SafeError("Paper observation timeout must be 1 to 3620 seconds")
+    secrets = {}
+    if args.operation == "check":
+        literal.credentials(args.credentials_file, os.environ)
+        print(json.dumps({"credentials": "configured", "literal_only": True, "provider_requests": 0, "orders_submitted": 0}))
+        return 0
+    native = ["paper-stream", args.operation]
+    if args.operation in ("register", "handoff"):
+        if args.operation == "handoff":
+            digest(args.recovery_link)
+        native.append(stage(args.input, args.operation == "handoff"))
+        if args.operation == "handoff":
+            native.extend(("--recovery-link", args.recovery_link))
+    elif args.operation == "capture":
+        native.extend((digest(args.plan), "--confirm-account", broker.identifier(args.account, "paper account", 128)))
+        secrets = literal.credentials(args.credentials_file, os.environ)
+        literal.exclude_credentials(literal.canonical(native), secrets)
+    elif args.operation == "status":
+        if args.plan:
+            native.append(digest(args.plan))
+    elif args.operation == "close":
+        native.append(digest(args.attempt))
+    elif args.operation == "link-recovery":
+        native.extend((digest(args.plan), digest(args.recovery_result)))
+    return dispatch(native, secrets, args.timeout_seconds)
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except (SafeError, OSError, TypeError, KeyError) as error:
+        message = str(error) if isinstance(error, SafeError) else "Invalid private observation input or runtime"
+        print("kerrco-paper-stream: " + message, file=sys.stderr)
+        raise SystemExit(2)

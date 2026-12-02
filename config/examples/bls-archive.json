@@ -1,0 +1,21 @@
+{
+  "schema": "research-source-request/1",
+  "source": {
+    "provider": "bls_archive",
+    "release": "employment_situation",
+    "date": "2000-01-01"
+  },
+  "capture_window_start": 0,
+  "user_agent": "REPLACE with application and operator-supplied contact",
+  "rights": {
+    "schema": "external-source-rights/1",
+    "reference": "REPLACE with reviewed source terms and use",
+    "asserted_by": "REPLACE with actual operator",
+    "expires_at": 0,
+    "storage": false,
+    "research": false,
+    "ai_use": false,
+    "redistribution": false
+  },
+  "maximum_bytes": 1048576
+}

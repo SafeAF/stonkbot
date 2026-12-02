@@ -30,7 +30,14 @@ SELECT json_build_object(
  'market_stream_open_receipts',(SELECT count(*)FROM quant.market_stream_attempts a WHERE NOT EXISTS(SELECT 1 FROM quant.market_stream_endings e WHERE e.attempt_id=a.id)),
  'market_stream_frames',(SELECT count(*)FROM quant.market_stream_frames),
  'observed_replay_plans',(SELECT count(*)FROM quant.observed_replay_plans),
- 'observed_replay_results',(SELECT count(*)FROM quant.observed_replay_results)
+ 'observed_replay_results',(SELECT count(*)FROM quant.observed_replay_results),
+ 'prospective_paper_plans',(SELECT count(*)FROM quant.prospective_plans),
+ 'prospective_paper_ticks',(SELECT count(*)FROM quant.prospective_ticks),
+ 'prospective_paper_endings',(SELECT count(*)FROM quant.prospective_endings),
+ 'paper_stream_plans',(SELECT count(*)FROM quant.paper_stream_plans),
+ 'paper_stream_connections',(SELECT count(*)FROM quant.paper_stream_attempts),
+ 'paper_stream_frames',(SELECT count(*)FROM quant.paper_stream_frames),
+ 'paper_stream_open_receipts',(SELECT count(*)FROM quant.paper_stream_attempts a WHERE NOT EXISTS(SELECT 1 FROM quant.paper_stream_endings e WHERE e.attempt_id=a.id))
 );COMMIT;"""
 def main():
     parser=argparse.ArgumentParser()

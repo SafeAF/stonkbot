@@ -62,6 +62,10 @@ impl EvidenceStore {
                 | "ohlcv_features"
                 | "source_acquisition"
                 | "source_recovery"
+                | "research_source_capture"
+                | "research_series_dataset"
+                | "research_series_as_of"
+                | "research_series_features"
         ) {
             bail!("unknown evidence kind");
         }

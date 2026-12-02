@@ -1,0 +1,170 @@
+{
+  "activation_performed": false,
+  "binary_sha256": "cfd47373547054da987bc699242a9caf5cac7881eb2e476168830cf0f02ec20b",
+  "canonical_receipt": "docs/implementation/evidence/v7-20261202T195759Z/RECEIPT.json",
+  "development_loaded_identity": {
+    "exact_arguments_match": true,
+    "executable_sha256": "cfd47373547054da987bc699242a9caf5cac7881eb2e476168830cf0f02ec20b",
+    "owner_matches": true,
+    "pid": 2831838
+  },
+  "development_pre_migration_restore": {
+    "accepted_results_verified": 5,
+    "backup": "/home/sam/source/stonkbot/.runtime/backups/pre-v7-20261202",
+    "datasets_verified": 1,
+    "live_enabled": false,
+    "passed": true,
+    "registry_sha256": "edcdb09485f6ce56b6b91368abb12a3d10a8a581b1250df466bdf078c494b6ec",
+    "restored_state": "/home/sam/source/stonkbot/.runtime/restore-proof-mxqw3n56/state",
+    "schema": "restore-proof/1"
+  },
+  "http": [
+    {
+      "path": "/health",
+      "port": 8787,
+      "status": 200
+    },
+    {
+      "path": "/program",
+      "port": 8787,
+      "status": 200
+    },
+    {
+      "path": "/health",
+      "port": 8788,
+      "status": 200
+    },
+    {
+      "path": "/program",
+      "port": 8788,
+      "status": 200
+    }
+  ],
+  "model_calls": 0,
+  "native_paper_stream_status": {
+    "continuous_coverage_established": false,
+    "live_eligible": false,
+    "metadata_only": true,
+    "plans": [],
+    "qualified": false,
+    "schema": "paper-stream-status/1",
+    "source_ai_use_permitted": false
+  },
+  "native_prospective_lifecycle_status": {
+    "managed_process_running": false,
+    "native": null,
+    "plan_id": null
+  },
+  "native_stream_lifecycle_status": {
+    "managed_process_running": false,
+    "native": {
+      "live_eligible": false,
+      "maximum_plans": 100,
+      "metadata_only": true,
+      "plans": [],
+      "qualified": false,
+      "schema": "market-stream-status/1"
+    },
+    "plan_id": null
+  },
+  "observed_at": 1796241925,
+  "older_v6_predecessor_rows": {
+    "current_counts": {
+      "calibration_debits": 1,
+      "campaigns": 2,
+      "datasets": 3,
+      "findings": 19,
+      "hypotheses": 2,
+      "reserved": 22,
+      "source_requests": 1,
+      "sources": 1
+    },
+    "original_rows_preserved": {
+      "calibration_debits": 1,
+      "campaigns": 2,
+      "datasets": 3,
+      "findings": 19,
+      "hypotheses": 2,
+      "reserved": 16,
+      "source_requests": 1,
+      "sources": 1
+    },
+    "passed": true
+  },
+  "operating_health": {
+    "binary_sha256": "cfd47373547054da987bc699242a9caf5cac7881eb2e476168830cf0f02ec20b",
+    "checks": {
+      "disk_reserve": true,
+      "no_expired_jobs": true,
+      "no_expired_schedules": true
+    },
+    "counters": {
+      "active_restrictions": 0,
+      "calibration_runs": 1,
+      "campaigns_running": 0,
+      "execution_killed": 0,
+      "execution_lanes": 0,
+      "jobs_expired": 0,
+      "jobs_queued": 0,
+      "market_stream_connections": 0,
+      "market_stream_frames": 0,
+      "market_stream_open_receipts": 0,
+      "model_overlapping_reserved_ceiling_microusd": 0,
+      "model_unknown_calls": 0,
+      "observed_replay_plans": 0,
+      "observed_replay_results": 0,
+      "paper_stream_connections": 0,
+      "paper_stream_frames": 0,
+      "paper_stream_open_receipts": 0,
+      "paper_stream_plans": 0,
+      "prospective_paper_endings": 0,
+      "prospective_paper_plans": 0,
+      "prospective_paper_ticks": 0,
+      "protected_disclosures": 22,
+      "schedules_expired": 0,
+      "schema_version": 31
+    },
+    "database_running": true,
+    "disk_free_bytes": 146366771200,
+    "live_transport_enabled": false,
+    "observed_at": 1796241924,
+    "restore_proofs": 11,
+    "schema": "kerrco-operating-health/1",
+    "scientific_acceptance_inferred": false,
+    "web": {
+      "healthy": true,
+      "pid": 2810719,
+      "port": 8788,
+      "state": "running",
+      "url": "http://127.0.0.1:8788"
+    }
+  },
+  "orders_submitted": 0,
+  "original_rows": {
+    "current_counts": {
+      "calibration_debits": 1,
+      "campaigns": 2,
+      "datasets": 3,
+      "findings": 19,
+      "hypotheses": 2,
+      "reserved": 22,
+      "source_requests": 1,
+      "sources": 1
+    },
+    "original_rows_preserved": {
+      "calibration_debits": 1,
+      "campaigns": 2,
+      "datasets": 3,
+      "findings": 19,
+      "hypotheses": 2,
+      "reserved": 20,
+      "source_requests": 1,
+      "sources": 1
+    },
+    "passed": true
+  },
+  "passed": true,
+  "provider_requests": 0,
+  "response_contents_printed": false,
+  "schema": "remaining-program-final-preservation/1"
+}

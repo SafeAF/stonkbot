@@ -84,6 +84,15 @@ impl PortfolioStore {
         Self { pool }
     }
     pub async fn create(&self, definition: PortfolioDefinition) -> Result<PortfolioView> {
+        let mut tx = self.pool.begin().await?;
+        let view = Self::create_locked(&mut tx, definition).await?;
+        tx.commit().await?;
+        Ok(view)
+    }
+    pub(crate) async fn create_locked(
+        tx: &mut Transaction<'_, Postgres>,
+        definition: PortfolioDefinition,
+    ) -> Result<PortfolioView> {
         let id = definition.id()?;
         let portfolio = Portfolio::new(definition.initial_cash, definition.policy.clone())
             .map_err(anyhow::Error::msg)?;
@@ -92,32 +101,30 @@ impl PortfolioStore {
         if serde_json::to_vec(&value)?.len() > 16_384 {
             bail!("portfolio definition resource bound");
         }
-        let mut tx = self.pool.begin().await?;
         let database: String = sqlx::query_scalar("SELECT current_database()")
-            .fetch_one(&mut *tx)
+            .fetch_one(&mut **tx)
             .await?;
         if !database.starts_with("kerrco_") {
             bail!("portfolio database identity must begin kerrco_");
         }
         let inserted = sqlx::query("INSERT INTO quant.portfolio_definitions(id,definition) VALUES($1,$2) ON CONFLICT DO NOTHING")
-            .bind(&id).bind(&value).execute(&mut *tx).await?.rows_affected();
+            .bind(&id).bind(&value).execute(&mut **tx).await?.rows_affected();
         let exact: bool =
             sqlx::query_scalar("SELECT definition=$2 FROM quant.portfolio_definitions WHERE id=$1")
                 .bind(&id)
                 .bind(&value)
-                .fetch_one(&mut *tx)
+                .fetch_one(&mut **tx)
                 .await?;
         if !exact {
             bail!("immutable portfolio definition content mismatch");
         }
         if inserted == 1 {
             sqlx::query("INSERT INTO quant.portfolio_heads(portfolio_id,version,snapshot_hash,snapshot)VALUES($1,0,$2,$3)")
-                .bind(&id).bind(&hash).bind(serde_json::to_value(&portfolio)?).execute(&mut *tx).await?;
+                .bind(&id).bind(&hash).bind(serde_json::to_value(&portfolio)?).execute(&mut **tx).await?;
             sqlx::query("INSERT INTO quant.audit(action,entity_id,detail)VALUES('internal_paper_portfolio_created',$1,$2)")
-                .bind(&id).bind(json!({"snapshot_hash":hash,"live_eligible":false})).execute(&mut *tx).await?;
+                .bind(&id).bind(json!({"snapshot_hash":hash,"live_eligible":false})).execute(&mut **tx).await?;
         }
-        let view = Self::load_locked(&mut tx, &id, true).await?;
-        tx.commit().await?;
+        let view = Self::load_locked(tx, &id, true).await?;
         Ok(view)
     }
     pub async fn load(&self, id: &str) -> Result<PortfolioView> {
@@ -130,7 +137,7 @@ impl PortfolioStore {
         tx.commit().await?;
         Ok(view)
     }
-    async fn load_locked(
+    pub(crate) async fn load_locked(
         tx: &mut Transaction<'_, Postgres>,
         id: &str,
         exclusive: bool,
@@ -214,6 +221,18 @@ impl PortfolioStore {
         event_id: &str,
         event: PortfolioEvent,
     ) -> Result<PortfolioReceipt> {
+        let mut tx = self.pool.begin().await?;
+        let receipt = Self::apply_locked(&mut tx, id, expected_version, event_id, event).await?;
+        tx.commit().await?;
+        Ok(receipt)
+    }
+    pub(crate) async fn apply_locked(
+        tx: &mut Transaction<'_, Postgres>,
+        id: &str,
+        expected_version: i64,
+        event_id: &str,
+        event: PortfolioEvent,
+    ) -> Result<PortfolioReceipt> {
         if !valid_digest(id)
             || !(0..20_000).contains(&expected_version)
             || event_id.is_empty()
@@ -224,12 +243,11 @@ impl PortfolioStore {
         let value = bounded_event(&event)?;
         let event_hash =
             identity("internal-paper-portfolio-event/1", &event).map_err(anyhow::Error::msg)?;
-        let mut tx = self.pool.begin().await?;
-        let view = Self::load_locked(&mut tx, id, true).await?;
+        let view = Self::load_locked(tx, id, true).await?;
         // Exact retry is checked after locking, before CAS: concurrent identical
         // requests return one immutable receipt even if the head has advanced.
         let old=sqlx::query("SELECT version,event,event_hash,previous_snapshot_hash,snapshot_hash,receipt_id FROM quant.portfolio_events WHERE portfolio_id=$1 AND event_id=$2")
-            .bind(id).bind(event_id).fetch_optional(&mut *tx).await?;
+            .bind(id).bind(event_id).fetch_optional(&mut **tx).await?;
         if let Some(old) = old {
             let old_value: Value = old.try_get("event")?;
             if old_value != value || old.try_get::<String, _>("event_hash")? != event_hash {
@@ -246,7 +264,6 @@ impl PortfolioStore {
             if receipt.id()? != old.try_get::<String, _>("receipt_id")? {
                 bail!("portfolio retry receipt identity mismatch");
             }
-            tx.commit().await?;
             return Ok(receipt);
         }
         if expected_version != view.version {
@@ -274,15 +291,14 @@ impl PortfolioStore {
             snapshot_hash: hash,
         };
         sqlx::query("INSERT INTO quant.portfolio_events(portfolio_id,version,event_id,event,event_hash,previous_snapshot_hash,snapshot_hash,receipt_id)VALUES($1,$2,$3,$4,$5,$6,$7,$8)")
-            .bind(id).bind(receipt.version).bind(event_id).bind(value).bind(&receipt.event_hash).bind(&receipt.previous_snapshot_hash).bind(&receipt.snapshot_hash).bind(receipt.id()?).execute(&mut *tx).await?;
+            .bind(id).bind(receipt.version).bind(event_id).bind(value).bind(&receipt.event_hash).bind(&receipt.previous_snapshot_hash).bind(&receipt.snapshot_hash).bind(receipt.id()?).execute(&mut **tx).await?;
         let updated=sqlx::query("UPDATE quant.portfolio_heads SET version=$2,snapshot_hash=$3,snapshot=$4,updated_at=clock_timestamp() WHERE portfolio_id=$1 AND version=$5")
-            .bind(id).bind(receipt.version).bind(&receipt.snapshot_hash).bind(snapshot).bind(view.version).execute(&mut *tx).await?.rows_affected();
+            .bind(id).bind(receipt.version).bind(&receipt.snapshot_hash).bind(snapshot).bind(view.version).execute(&mut **tx).await?.rows_affected();
         if updated != 1 {
             bail!("portfolio compare-and-swap failed");
         }
         sqlx::query("INSERT INTO quant.audit(action,entity_id,detail)VALUES('internal_paper_portfolio_event',$1,$2)")
-            .bind(id).bind(serde_json::to_value(&receipt)?).execute(&mut *tx).await?;
-        tx.commit().await?;
+            .bind(id).bind(serde_json::to_value(&receipt)?).execute(&mut **tx).await?;
         Ok(receipt)
     }
     pub async fn list(&self, limit: i64) -> Result<Vec<PortfolioSummary>> {

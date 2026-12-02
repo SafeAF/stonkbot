@@ -1,0 +1,77 @@
+{
+  "schema": "prospective-paper-request/1",
+  "stream_plan_id": "0000000000000000000000000000000000000000000000000000000000000000",
+  "calendar": {
+    "schema": "session-calendar/1",
+    "name": "REPLACE with reviewed calendar",
+    "timezone_reference": "REPLACE with reviewed UTC conversion",
+    "source_reference": "REPLACE with calendar source",
+    "license": {
+      "source": "REPLACE with reviewed source",
+      "reference": "REPLACE with actual rights evidence",
+      "permitted_use": "REPLACE with actual permitted local use",
+      "storage_permitted": false,
+      "research_permitted": false,
+      "ai_use_permitted": false,
+      "redistribution_permitted": false,
+      "expires_at": 0
+    },
+    "sessions": [
+      {
+        "date": "1970-01-01",
+        "open": 0,
+        "close": 23400
+      }
+    ]
+  },
+  "strategy": {
+    "schema": "strategy/1",
+    "name": "REPLACE with preregistered strategy",
+    "frequency": "five_minute",
+    "universe": [
+      "SPY"
+    ],
+    "signal": {
+      "op": "gt",
+      "left": {
+        "op": "close",
+        "symbol": "SPY",
+        "lag": 0
+      },
+      "right": {
+        "op": "constant",
+        "value": "0",
+        "unit": "price"
+      }
+    },
+    "on_true_bps": 1000,
+    "on_false_bps": 0,
+    "max_holding_bars": null
+  },
+  "decisions": [
+    0
+  ],
+  "expires_at": 0,
+  "maximum_look_delay_seconds": 2,
+  "maximum_bar_age_seconds": 300,
+  "maximum_processing_seconds": 10,
+  "initial_cash_micros": "1000000000",
+  "sleeve_capital_micros": "500000000",
+  "portfolio_policy": {
+    "max_sleeves": 16,
+    "max_open_orders": 128,
+    "max_mark_age_seconds": 300,
+    "max_gross_bps": 10000,
+    "max_symbol_bps": 5000,
+    "max_order_micros": "100000000"
+  },
+  "model": {
+    "latency_seconds": 1,
+    "order_lifetime_seconds": 300,
+    "spread_bps": 5,
+    "slippage_bps": 5,
+    "price_bound_bps": 20,
+    "fee_micros": "0",
+    "max_participation_bps": 100
+  }
+}

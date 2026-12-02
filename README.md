@@ -72,6 +72,12 @@ Open **http://127.0.0.1:8788**. See [protected dashboard operations](docs/operat
 
 ## Research campaigns and operating evidence
 
+The [remaining-program integration](docs/implementation/V7_PLAN.md) adds
+[prospective internal paper sessions](docs/implementation/PROSPECTIVE_PAPER.md),
+[private paper trade-update capture](docs/operations/PAPER_STREAM.md) with recovery linkage, and bounded dated
+[SEC facts and BLS archive series](docs/implementation/RESEARCH_SOURCES.md). These paths retain explicit rights and
+qualification boundaries.
+
 The [causal replay increment](docs/implementation/V6_PLAN.md) adds
 [frozen observation-to-strategy replay](docs/implementation/OBSERVED_REPLAY.md)
 with arrival-time revisions, explicit missing-input blockers and immutable
@@ -115,7 +121,9 @@ or capital activation occur during verification.
 scripts/test
 ```
 
-The [V6 verification](docs/implementation/V6_VERIFICATION.md) records the latest
+The [V7 verification](docs/implementation/V7_VERIFICATION.md) records current
+integration qualification; the [capability inventory](docs/implementation/ROADMAP_CAPABILITIES.md)
+records remaining software and acceptance gates. The [V6 verification](docs/implementation/V6_VERIFICATION.md) retains its
 causal replay checks. The [V5 receipt](docs/implementation/V5_VERIFICATION.md)
 retains its separate stream/recovery checks. The [V4 receipt](docs/implementation/V4_VERIFICATION.md)
 retains its separate real-source operating evidence and preserved-state restores.

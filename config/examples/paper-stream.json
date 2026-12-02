@@ -1,0 +1,27 @@
+{
+  "schema": "paper-stream-plan/1",
+  "lane_id": "0000000000000000000000000000000000000000000000000000000000000000",
+  "account_id": "REPLACE_WITH_EXACT_PAPER_ACCOUNT",
+  "bundle_id": "0000000000000000000000000000000000000000000000000000000000000000",
+  "build_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+  "not_before": 0,
+  "expires_at": 0,
+  "license": {
+    "source": "REPLACE with reviewed source",
+    "reference": "REPLACE with actual rights evidence",
+    "permitted_use": "REPLACE with actual permitted local use",
+    "storage_permitted": false,
+    "research_permitted": false,
+    "ai_use_permitted": false,
+    "redistribution_permitted": false,
+    "expires_at": 0
+  },
+  "max_connections": 2,
+  "max_wall_seconds": 300,
+  "max_frames": 2000,
+  "max_frame_bytes": 65536,
+  "max_total_bytes": 8388608,
+  "maximum_idle_seconds": 90,
+  "minimum_interval_seconds": 5,
+  "predecessor_plan_id": null
+}
