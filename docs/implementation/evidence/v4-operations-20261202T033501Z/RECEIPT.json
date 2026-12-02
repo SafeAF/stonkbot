@@ -1,0 +1,122 @@
+{
+  "binary_sha256": "9a39606cdb200239b65207ba58597ca698017b7c5eba9db885f9c56e7fba115d",
+  "bls_capture": {
+    "automatic_retry": false,
+    "debit_may_be_spent": true,
+    "exit_code": 1,
+    "stderr_bytes": 186,
+    "stderr_sha256": "86b94aaf9ba9cbfa51f1189f41f5e574e71cd217b72522daf026f39753d63c62",
+    "stdout_bytes": 0,
+    "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "capital_authorization": false,
+  "ended_at": 1796182517,
+  "orders_submitted": 0,
+  "paper_account_read": {
+    "account_blocked": false,
+    "account_status": "ACTIVE",
+    "capture_count": 3,
+    "environment": "alpaca_paper",
+    "exit_code": 0,
+    "http_status": 200,
+    "orders_submitted": 0,
+    "response_field_count": 37,
+    "stderr_bytes": 0,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "stdout_bytes": 1606,
+    "stdout_sha256": "d91dd0059a44bd259b81b756554694178f0c24a380abde98d3d82c99dbb33ac3",
+    "trade_suspended_by_user": false,
+    "trading_blocked": false
+  },
+  "provider_model_calls": 0,
+  "real_data_campaign": {
+    "campaign": "88a53c6511f0357980c3cb7ced762a84e5285b1d8772ced66a71f65fbba09e59",
+    "exit_code": 0,
+    "job_attempt_slots_reserved": 9,
+    "live_eligible": false,
+    "outcome": "exploratory_complete",
+    "provider_calls": 0,
+    "qualified": false,
+    "report_hash": "3445a541956f52e4b659f4ccb196ae746fc8c971b7e3d7d657e1ae0abb064c8c",
+    "stderr_bytes": 0,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "stdout_bytes": 2091,
+    "stdout_sha256": "346fd9021f7b4c0edfb328f85d4db64c812f8fd8157bf784622a56021e9b3778",
+    "trial_count": 3,
+    "trial_outcomes": [
+      "fresh_exploratory_evidence",
+      "fresh_exploratory_evidence",
+      "fresh_exploratory_evidence"
+    ],
+    "trial_slots_reserved": 3
+  },
+  "schema": "all-phase-operating-receipt/1",
+  "scientific_acceptance": false,
+  "started_at": 1796182501,
+  "synthetic_calibration": {
+    "artifact_id": "e6585182d3dbc0efb26ac9c970314ed2123d531da0538331420ac37cc791c0ed",
+    "execution": {
+      "exit_code": 0,
+      "stderr_bytes": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_bytes": 2405,
+      "stdout_sha256": "3788d08486a8bd87ceeec32498736dafcd313b3b89f855b2a09555e1b24a4a67"
+    },
+    "exit_code": 0,
+    "fresh_worlds": 200,
+    "independent_oracle": {
+      "exit_code": 0,
+      "stderr_bytes": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_bytes": 123,
+      "stdout_sha256": "56a1bfbe4925667aaaeeb226494b11f4ea9807e0b584414c35583198eb81c39a"
+    },
+    "live_eligible": false,
+    "outcome": "INCONCLUSIVE_DECLARED_RATES_NOT_ESTABLISHED",
+    "plan_id": "b04c3d0cfe43156c6ecf01422e459cd0ab7a1dea1b0bc4b7c41e907f85bea99a",
+    "qualified": false,
+    "reused": false,
+    "stderr_bytes": 0,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "stdout_bytes": 401,
+    "stdout_sha256": "be4f1ece425fe2607e275d6e17d665de9da8df98b3bfe67850fc20237dd0ecec"
+  },
+  "synthetic_research_cycle": {
+    "campaign": "c6fbbfc5838bf7bc1ec95f54435c8903717c1e810a4e3a3d0a392b5b0edfc33c",
+    "complete_program_identity": "6b30fe68947aaaf32603bb54e0d2d4f0c8c96a581670bc82bc7e4bd40cb597f0",
+    "cycle_id": "463c280a4bc61bdc768cc6913bd903cb3b0661c65cfabac160ea9dabfece15b2",
+    "exact_repeat": {
+      "exit_code": 0,
+      "new_trial_execution": false,
+      "reused": true,
+      "same_report_hash": true
+    },
+    "exit_code": 0,
+    "hypothesis": "a27ff2dda2c4ebf49bcdfb6f646ad7d569fc2ebbb00214f9e07358687b9fbc31",
+    "live_eligible": false,
+    "packet_hash": "f0de8533c6edab563f2979654ed33441ae2202d4f402d64fefc4ea19797ba8dd",
+    "provider_calls": 0,
+    "qualified": false,
+    "report_hash": "e672f8434f8037afe0bd3a37a4238080e02a35813564271d9359702560867d5e",
+    "reused": false,
+    "search_manifest_id": "1855234cc8a96d23df1565a703645bacb6ba85ba6e3b2c355207e73810e53e06",
+    "stderr_bytes": 0,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "stdout_bytes": 913,
+    "stdout_sha256": "5da167e626cbb47fa66f722eac3aca3392503704c44119fce73e443efa5f0089"
+  },
+  "weekly_synthesis": {
+    "campaign_events_omitted": 0,
+    "exit_code": 0,
+    "findings_omitted": 0,
+    "findings_total": 18,
+    "live_eligible": false,
+    "provider_calls": 0,
+    "qualified": false,
+    "report_hash": "ab4c0787d6f9ab7639aecbc5fdea9fa7386b6891476bacb86045cbdf879ee30f",
+    "stderr_bytes": 0,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "stdout_bytes": 9576,
+    "stdout_sha256": "7db97781d949757a99036473af0de15da902eac1060d7ad64968662c51e56aa9"
+  }
+}

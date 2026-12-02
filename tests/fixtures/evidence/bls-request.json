@@ -1,0 +1,21 @@
+{
+  "provider": "bls_timeseries",
+  "series": [
+    "SYNTHETIC_CPI"
+  ],
+  "start_year": 2025,
+  "end_year": 2025,
+  "units": "synthetic index",
+  "user_agent": "Kerrco offline fixture contact@example.invalid",
+  "rights": {
+    "schema": "external-source-rights/1",
+    "reference": "Generated synthetic fixture only, no actual BLS or SEC payload",
+    "asserted_by": "test fixture generator",
+    "expires_at": 2000000000,
+    "storage": true,
+    "research": true,
+    "ai_use": true,
+    "redistribution": true
+  },
+  "maximum_bytes": 4096
+}

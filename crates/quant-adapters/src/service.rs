@@ -288,11 +288,10 @@ impl Service {
     ) -> Result<Value> {
         hypothesis.validate().map_err(anyhow::Error::msg)?;
         for citation in &hypothesis.citations {
-            let source = self.registry.source(&citation.source_id).await?;
-            let content = source["content"]
-                .as_str()
-                .ok_or_else(|| anyhow::anyhow!("source content missing"))?;
-            if !content.contains(&citation.excerpt) {
+            let source: quant_core::research::SourceRecord =
+                serde_json::from_value(self.registry.source(&citation.source_id).await?)?;
+            source.validate(now()).map_err(anyhow::Error::msg)?;
+            if !source.content.contains(&citation.excerpt) {
                 bail!("citation excerpt is absent from immutable source");
             }
         }

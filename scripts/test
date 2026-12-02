@@ -5,17 +5,35 @@ cd "$ROOT"
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked --offline -- -D warnings
 cargo test --workspace --locked --offline
-KERRCO_PROFILE=test scripts/kerrco-local db-start
+cargo build --workspace --locked --offline
+KERRCO_PROFILE=test scripts/kerrco-local run init-db
 export KERRCO_TEST_DATABASE_URL="postgresql://kerrco_admin@localhost/kerrco_quant_test?host=$ROOT/.runtime/test/socket"
 cargo test --workspace --locked --offline -- --ignored --nocapture --test-threads=1
 psql "$KERRCO_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f config/local-roles.sql >/dev/null
 scripts/check-permissions
+python3 tests/test_program_permissions.py
+python3 tests/test_knowledge_bounds.py
+python3 tests/test_scientific_bridge.py
+python3 tests/test_evidence_workflow.py
 cargo build --workspace --locked --offline
+scripts/engine-fit
 python3 tests/reference/check_statistics.py
 python3 tests/portfolio_reference.py
 python3 tests/test_alpaca_launcher.py
 python3 tests/test_protected_web.py
+python3 tests/test_capability_profiles.py
+python3 tests/test_broker_launcher.py
+python3 tests/test_protected_backup.py
 scripts/smoke
+scripts/kerrco-protected web-stop
 scripts/kerrco-protected init
+scripts/kerrco-protected web-start --port 8788
+python3 scripts/test-protected-http
 scripts/kerrco-protected probe
+scripts/test-capabilities
 scripts/test-protected
+BACKUP_NAME="canonical-$(date -u +%Y%m%d%H%M%S)-$$"
+scripts/kerrco-protected-backup create "$BACKUP_NAME"
+scripts/kerrco-protected-backup restore-check "$BACKUP_NAME"
+scripts/kerrco-doctor
+scripts/check-docs

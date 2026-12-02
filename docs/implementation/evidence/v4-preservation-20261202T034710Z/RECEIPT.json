@@ -1,0 +1,101 @@
+{
+  "backup": {
+    "artifact_files": 264,
+    "backup": "post-all-phases-20261202034712",
+    "installed_runners": 8,
+    "live_eligible": false,
+    "registry_sha256": "1d64812a4fb3d0902616d9c082d46413c4a8da9dfbce33557569931e76572895",
+    "restore_tested": false
+  },
+  "binary_sha256": "6cd2f5c2261a99d2e31ea717da870db42498d7f4cb76385883df4c83d21a04e2",
+  "canonical_receipt": "docs/implementation/evidence/v4-20261202T034248Z/RECEIPT.json",
+  "development_http": {
+    "checks": [
+      {
+        "path": "/health",
+        "status": 200
+      },
+      {
+        "path": "/program",
+        "status": 200
+      }
+    ],
+    "passed": true,
+    "response_contents_printed": false,
+    "url": "http://127.0.0.1:8787/program"
+  },
+  "ended_at": 1796183266,
+  "live_capital_authorization": false,
+  "operating_health": {
+    "binary_sha256": "6cd2f5c2261a99d2e31ea717da870db42498d7f4cb76385883df4c83d21a04e2",
+    "checks": {
+      "disk_reserve": true,
+      "no_expired_jobs": true,
+      "no_expired_schedules": true
+    },
+    "counters": {
+      "active_restrictions": 0,
+      "calibration_runs": 1,
+      "campaigns_running": 0,
+      "execution_killed": 0,
+      "execution_lanes": 0,
+      "jobs_expired": 0,
+      "jobs_queued": 0,
+      "model_overlapping_reserved_ceiling_microusd": 0,
+      "model_unknown_calls": 0,
+      "protected_disclosures": 14,
+      "schedules_expired": 0,
+      "schema_version": 26
+    },
+    "database_running": true,
+    "disk_free_bytes": 161868283904,
+    "live_transport_enabled": false,
+    "observed_at": 1796183232,
+    "restore_proofs": 3,
+    "schema": "kerrco-operating-health/1",
+    "scientific_acceptance_inferred": false,
+    "web": {
+      "healthy": true,
+      "pid": 686801,
+      "port": 8788,
+      "state": "running",
+      "url": "http://127.0.0.1:8788"
+    }
+  },
+  "orders_submitted": 0,
+  "passed": true,
+  "protected_knowledge": {
+    "current_rows": 24,
+    "passed": true,
+    "preexisting_knowledge_rows_preserved": 9
+  },
+  "protected_reservations": {
+    "current_reservations": 14,
+    "original_reservations_preserved": 10,
+    "passed": true
+  },
+  "provider_requests": 0,
+  "restore": {
+    "artifacts_verified": 264,
+    "backup": "post-all-phases-20261202034712",
+    "installed_runners_verified": 8,
+    "isolated_cluster_stopped": true,
+    "live_eligible": false,
+    "method": "two separate fresh databases restored from the same immutable dump; every user table row and sequence state fingerprint compared",
+    "no_tcp": true,
+    "original_runtime_modified": false,
+    "passed": true,
+    "proof_directory": "/home/sam/source/stonkbot/.runtime/protected/private/restore-proofs/post-all-phases-20261202034712-a0v8fsyq",
+    "registry_sha256": "1d64812a4fb3d0902616d9c082d46413c4a8da9dfbce33557569931e76572895",
+    "runtime_roles_imported": false,
+    "schema": "protected-restore-proof/1",
+    "sequences": 3,
+    "socket_auth": "scram-sha-256",
+    "table_fingerprints_sha256": "37217e3f52fbb7996f68088d057b23a89451de9d73382357484385c6fa925b15",
+    "table_rows": 656,
+    "tables": 62
+  },
+  "schema": "all-phase-final-preservation/1",
+  "scientific_acceptance": false,
+  "started_at": 1796183230
+}

@@ -1,0 +1,12 @@
+[Unit]
+Description=Poll already registered finite Kerrco research schedules
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=1min
+AccuracySec=10s
+Persistent=false
+Unit=kerrco-research.service
+
+[Install]
+WantedBy=timers.target

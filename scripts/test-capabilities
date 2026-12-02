@@ -1,0 +1,47 @@
+#!/usr/bin/env python3
+"""Actual protected capability processes. Synthetic credentials, no network I/O."""
+import importlib.machinery
+import importlib.util
+import json
+import os
+from pathlib import Path
+import sys
+loader=importlib.machinery.SourceFileLoader('capability_probe_runtime',str(Path(__file__).resolve().with_name('kerrco-protected')))
+spec=importlib.util.spec_from_loader(loader.name,loader)
+runtime=importlib.util.module_from_spec(spec)
+loader.exec_module(runtime)
+CODE=r'''
+import json,os,pathlib,subprocess,uuid
+checks={}
+role=ROLE
+expected=EXPECTED
+checks['credential_allowlist']=sorted(k for k in CREDENTIALS if k in os.environ)==sorted(expected)
+checks['host_home_hidden']=not pathlib.Path('/home/sam').exists()
+checks['other_stores_hidden']=not pathlib.Path('/research-state').exists()and not pathlib.Path('/execution-state').exists()and not pathlib.Path('/private').exists()
+checks['no_new_privileges']='NoNewPrivs:\t1' in pathlib.Path('/proc/self/status').read_text()
+for label,statement,allowed in [('own_session','SELECT session_user',True),('private_denied','SELECT *FROM quant_validation_private.partitions',False),('admin_role_denied','SET ROLE kerrco_admin',False),('operator_role_denied','SET ROLE kerrco_validation_operator',False)]:
+ result=subprocess.run(['psql','-XAt','-v','ON_ERROR_STOP=1','-c',statement],text=True,capture_output=True)
+ checks[label]=(result.returncode==0)==allowed
+ if label=='own_session':checks[label]=checks[label]and result.stdout.strip()==role
+result=subprocess.run(['psql','-XAt','-U','kerrco_admin','-c','SELECT current_user'],capture_output=True)
+checks['admin_auth_denied']=result.returncode!=0
+for label,path in [('runner','/opt/kerrco/kerrco'),('socket','/run/kerrco/socket/probe-write')]:
+ try:
+  with pathlib.Path(path).open('ab'):pass
+  checks[label+'_readonly']=False
+ except OSError:checks[label+'_readonly']=True
+path=pathlib.Path('/work/state')/('.capability-probe-'+uuid.uuid4().hex)
+try:path.write_text('synthetic boundary probe');path.unlink();checks['own_state_writable']=True
+except OSError:checks['own_state_writable']=False
+print(json.dumps({'schema':'actual-capability-probe/1','role':role,'checks':checks,'passed':all(checks.values()),'provider_requests':0}))
+raise SystemExit(0 if all(checks.values())else 1)
+'''
+def main():
+    names=sorted({k for r in ['broker','live-broker','model','ingest']for k in runtime.credential_names(r)})
+    # Never read or forward actual host provider secrets during this probe.
+    for name in names:os.environ[name]='SYNTHETIC-PROBE-CREDENTIAL'
+    for role in ['broker','live-broker','model','source']:
+        runtime.PROBE=CODE.replace('role=ROLE','role='+repr(runtime.ROLES['broker' if role=='live-broker' else role])).replace('expected=EXPECTED','expected='+repr(runtime.credential_names(role))).replace('CREDENTIALS',repr(names))
+        if runtime.sandbox(role,[],probe=True):return 1
+    return 0
+if __name__=='__main__':raise SystemExit(main())

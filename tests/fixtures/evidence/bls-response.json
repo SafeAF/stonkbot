@@ -1,0 +1,1 @@
+{"status": "REQUEST_SUCCEEDED", "message": [], "Results": {"series": [{"seriesID": "SYNTHETIC_CPI", "data": [{"year": "2025", "period": "M01", "value": "123.4", "footnotes": [{"code": "P", "text": "Synthetic preliminary observation."}]}]}]}}

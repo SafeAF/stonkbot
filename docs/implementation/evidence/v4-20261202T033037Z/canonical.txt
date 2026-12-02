@@ -1,0 +1,15 @@
+    Checking quant-app v0.1.0 (/home/sam/source/stonkbot/crates/quant-app)
+    Checking quant-adapters v0.1.0 (/home/sam/source/stonkbot/crates/quant-adapters)
+error: the borrowed expression implements the required traits
+   --> crates/quant-adapters/src/orchestration_cli/research_cycle.rs:364:15
+    |
+364 |         .bind(&cycle_id).fetch_optional(s.registry.pool()).await?{
+    |               ^^^^^^^^^ help: change this to: `cycle_id`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#needless_borrows_for_generic_args
+    = note: `-D clippy::needless-borrows-for-generic-args` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::needless_borrows_for_generic_args)]`
+
+error: could not compile `quant-adapters` (bin "kerrco") due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+error: could not compile `quant-adapters` (bin "kerrco" test) due to 1 previous error

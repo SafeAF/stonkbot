@@ -1,8 +1,15 @@
 #![forbid(unsafe_code)]
 mod action_service;
 mod actions;
+mod alpaca_broker;
+mod catalog_cli;
 mod credentials;
+mod evidence_cli;
+mod execution_cli;
+mod external_sources;
 mod feeds;
+mod model_adapters;
+mod orchestration_cli;
 mod portfolio_cli;
 mod service;
 mod store;
@@ -23,7 +30,7 @@ use store::{read_bounded, Store};
 #[command(
     name = "kerrco",
     version,
-    about = "Deterministic local quantitative research; no live order routing"
+    about = "Deterministic quantitative research and separately authorized execution"
 )]
 struct Args {
     #[arg(long, default_value = ".runtime/state")]
@@ -35,6 +42,22 @@ struct Args {
 }
 #[derive(Subcommand)]
 enum Command {
+    Orchestration {
+        #[command(subcommand)]
+        command: orchestration_cli::Command,
+    },
+    Execution {
+        #[command(subcommand)]
+        command: execution_cli::Command,
+    },
+    Evidence {
+        #[command(subcommand)]
+        command: evidence_cli::Command,
+    },
+    Catalog {
+        #[command(subcommand)]
+        command: catalog_cli::Command,
+    },
     ActionPrepare {
         #[arg(long)]
         acquisition: String,
@@ -417,6 +440,30 @@ async fn execute() -> Result<()> {
     let url=args.database_url.or_else(||std::env::var("KERRCO_DATABASE_URL").ok()).ok_or_else(||anyhow::anyhow!("set KERRCO_DATABASE_URL to the dedicated local kerrco_ database, or use scripts/kerrco-local"))?;
     let s = Service::new(store, &url).await?;
     match args.command {
+        Command::Orchestration { command } => {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&orchestration_cli::execute(command, &s).await?)?
+            );
+        }
+        Command::Execution { command } => {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&execution_cli::execute(command, &s).await?)?
+            );
+        }
+        Command::Evidence { command } => {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&evidence_cli::execute(command, &s).await?)?
+            );
+        }
+        Command::Catalog { command } => {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&catalog_cli::execute(command, &s).await?)?
+            );
+        }
         Command::FeedAudit { acquisition } => {
             let report =
                 feeds::verify_normalization(s.registry.pool(), &s.store, &acquisition).await?;
@@ -503,7 +550,7 @@ async fn execute() -> Result<()> {
         ),
         Command::InitDb => {
             s.registry.migrate().await?;
-            println!("research schema migrated; live execution unavailable")
+            println!("research schema migrated; live capital authorization remains separate")
         }
         Command::Status => println!(
             "{}",

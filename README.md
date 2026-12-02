@@ -1,8 +1,8 @@
 # Kerrco Quant
 
-A local quantitative research platform in Rust with authenticated Alpaca/Massive data adapters, protected once-only confirmation, and durable multi-sleeve internal-paper portfolio management. It retains immutable data and execution evidence and serves a read-only operator interface.
+A local quantitative research platform in Rust with real-data adapters, protected once-only confirmation, finite autonomous research campaigns, calibrated synthetic experiments, dated external-data revisions, prospective monitoring, and durable multi-sleeve portfolio and paper-execution management. It retains immutable data and execution evidence and serves a read-only operator interface.
 
-**Live routing remains disabled.** Free Alpaca IEX acquisition has been exercised with locally configured credentials: a six-month SPY request produced 127 complete daily bars and two captured corporate actions. Verification campaigns remain synthetic. Corrected history and captured-action replay are exploratory; protected reports never authorize capital.
+**Live routing remains disabled.** Free Alpaca IEX acquisition has been exercised with locally configured credentials: a six-month SPY request produced 127 complete daily bars and two captured corporate actions. Three finite exploratory trials also completed on that retained dataset. Synthetic verification, corrected-history research and captured-action replay remain distinct evidence; protected reports never authorize capital.
 
 The [architecture and phased plan](docs/planning/README.md), [implementation status](docs/implementation/STATUS.md), and [local operations guide](docs/operations/LOCAL.md) distinguish working features from unimplemented and unqualified gates.
 
@@ -70,13 +70,45 @@ scripts/kerrco-protected web-stop
 
 Open **http://127.0.0.1:8788**. See [protected dashboard operations](docs/operations/PROTECTED_WEB.md).
 
+## Research campaigns and operating evidence
+
+The [all-phase implementation plan](docs/implementation/ALL_PHASES_PLAN.md),
+[campaign/model contracts](docs/implementation/ORCHESTRATION.md),
+[finite research cycle and synthesis](docs/implementation/RESEARCH_CYCLE.md),
+[evidence and monitoring](docs/implementation/EVIDENCE.md),
+[execution controller](docs/implementation/EXECUTION.md), and
+[operating guide](docs/operations/OPERATING.md) cover the expanded program.
+Protected processes separate research, source acquisition, model proposals,
+validation, authority installation and broker execution. Optional models remain
+disabled until explicitly configured; deterministic campaigns need none.
+
+```bash
+scripts/kerrco-protected research orchestration mandates
+scripts/kerrco-protected research orchestration status
+scripts/kerrco-protected research orchestration step --worker manual
+scripts/kerrco-protected research catalog gates
+scripts/kerrco-doctor
+scripts/kerrco-protected-backup create upgrade-YYYYMMDD
+scripts/kerrco-protected-backup restore-check upgrade-YYYYMMDD
+```
+
+Open **http://127.0.0.1:8788/program** for campaign, schedule, budget,
+catalog, gate, evidence, monitor, execution and incident metadata. These are
+read-only operating records; a software review cannot approve science or capital.
+Paper transport is explicit and account-bound. The signed live controller and fixed live transport require separate explicit
+credentials and current independent evidence; both remain unactivated. No orders
+or capital activation occur during verification.
+
 ## Verify
 
 ```bash
 scripts/test
 ```
 
-This runs formatting, warnings-as-errors linting, Rust tests, real PostgreSQL transaction/recovery tests, actual database-role denial tests, independent NumPy/SciPy checks, an independently calculated multi-instrument replay, HTTP checks, and a database-plus-artifact restore proof. Integration tests require the private local socket; restricted coding sandboxes may need an approved socket-capable invocation. The suite uses its own `test` cluster and newly created disposable databases; it never targets an existing brokerage or application database.
+The [final V4 receipt](docs/implementation/V4_VERIFICATION.md) records a complete
+pass, separate real-source operating evidence and preserved-state restore checks.
+
+This runs formatting, warnings-as-errors linting, Rust tests, real PostgreSQL transaction/recovery tests, actual database-role denial tests, independent NumPy/SciPy checks, an independently calculated multi-instrument replay, HTTP checks, and database-plus-artifact restore proofs. Integration tests require the private local socket; restricted coding sandboxes may need an approved socket-capable invocation. Most checks use the dedicated `test` cluster and disposable databases. The suite also migrates the preserved protected runtime, restarts its dashboard, appends explicitly synthetic confirmation evidence and checks its isolation and backup restoration. It submits no brokerage orders or provider/model requests.
 
 ## Useful commands
 

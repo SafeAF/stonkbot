@@ -122,7 +122,7 @@ try:
     # Start actual Axum server on an OS-assigned loopback port.
     web=subprocess.Popen([str(BINARY),'--state-dir',str(WORK/'state'),'serve','--port','0'],env={**ENV,'KERRCO_DATABASE_URL':URL.replace('kerrco_admin','kerrco_web')},text=True,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
     address=web.stderr.readline().split('http://',1)[1].split(' ',1)[0]
-    for path in ['/','/datasets','/acquisitions','/acquisitions/'+acquisition,'/portfolios','/portfolios/'+portfolio,'/research','/api/status','/knowledge','/reports','/results/'+a['result_hash']]:
+    for path in ['/','/datasets','/acquisitions','/acquisitions/'+acquisition,'/portfolios','/portfolios/'+portfolio,'/program','/program/campaigns','/program/execution','/api/program','/research','/api/status','/knowledge','/reports','/results/'+a['result_hash']]:
         try: response=urllib.request.urlopen('http://'+address+path,timeout=10)
         except urllib.error.HTTPError as error: raise AssertionError((path,error.code,error.read().decode())) from error
         with response:

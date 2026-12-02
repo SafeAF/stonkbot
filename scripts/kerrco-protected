@@ -13,7 +13,7 @@ SOCKET=BASE/'socket'
 PGBIN=ROOT/'.cache/postgres/usr/lib/postgresql/15/bin'
 PGSHARE=ROOT/'.cache/postgres/usr/share/postgresql/15'
 DB='kerrco_quant_protected'
-ROLES={'admin':'kerrco_admin','research':'kerrco_research','web':'kerrco_web','validator':'kerrco_validator','operator':'kerrco_validation_operator','ingest':'kerrco_ingest'}
+ROLES={'admin':'kerrco_admin','research':'kerrco_research','web':'kerrco_web','validator':'kerrco_validator','operator':'kerrco_validation_operator','ingest':'kerrco_ingest','broker':'kerrco_broker','model':'kerrco_model','source':'kerrco_source'}
 MARKER='kerrco-protected/1\n'
 WEB_RECEIPT='web-process.json'
 WEB_DEFAULT_PORT=8788
@@ -34,7 +34,7 @@ def env(role,sandbox=False):
             'PGPASSWORD':password(role),'KERRCO_DATABASE_URL':f'postgresql://{ROLES[role]}@localhost/{DB}?'+urlencode({'host':socket}),
             'PGHOST':socket,'PGUSER':ROLES[role],'PGDATABASE':DB}
 def call(args,role='admin',**kwargs):
-    return subprocess.run([str(x) for x in args],env={**os.environ,**env(role)},check=True,close_fds=True,**kwargs)
+    return subprocess.run([str(x) for x in args],env=env(role),check=True,close_fds=True,**kwargs)
 def sql(source,role='admin',capture=False,database=None):
     args=['psql','-XAt','-v','ON_ERROR_STOP=1']
     if database:args+=['--dbname',database]
@@ -56,6 +56,7 @@ def verify_identity():
 def start():
     verify_identity()
     if not running():
+        if (PGDATA/'postmaster.pid').exists():fail('Protected PostgreSQL lock exists but process is not visible; verify from the host runtime before starting')
         subprocess.run([str(PGBIN/'pg_ctl'),'-D',str(PGDATA),'-l',str(BASE/'postgres.log'),'-w','start'],check=True)
 
 def private_fd(path,flags):
@@ -248,7 +249,7 @@ def init():
     if any(p.is_symlink() for p in [ROOT/'.runtime',BASE,PGDATA,SOCKET,BASE/'FORMAT']):fail('Protected runtime paths must not be symlinks')
     if BASE.exists() and (BASE.is_symlink() or (not (BASE/'FORMAT').exists() and any(BASE.iterdir()))):fail('Refusing unrecognized existing protected state')
     secure_dir(BASE)
-    for name in ['secrets','socket','bin','public','private','public/inbox','public/state','private/inbox','private/state']:
+    for name in ['secrets','socket','bin','public','private','public/inbox','public/state','private/inbox','private/state','private/state/operator-store','execution','execution/state','execution/inbox','model','model/state','model/inbox','source','source/state','source/inbox']:
         secure_dir(BASE/name)
     marker=BASE/'FORMAT'
     if marker.exists() and marker.read_text()!=MARKER:fail('Private runtime format mismatch')
@@ -276,6 +277,10 @@ def init():
         with os.fdopen(fd,'wb') as f:f.write(blob);f.flush();os.fsync(f.fileno())
     if hashlib.sha256(installed.read_bytes()).hexdigest()!=digest:fail('Protected installed binary checksum mismatch')
     call([installed,'--state-dir',BASE/'public/state','init-db'])
+    # Legacy validator state contains retained diagnostics rather than a Store.
+    # Initialize a distinct operator namespace; never relabel that existing tree.
+    for state in [BASE/'private/state/operator-store',*[BASE/tree/'state'for tree in ['execution','model','source']]]:
+        call([installed,'--state-dir',state,'status'],stdout=subprocess.DEVNULL)
     for role,name in ROLES.items():
         if role=='admin':continue
         # Credentials go through stdin, never command arguments or ordinary logs.
@@ -300,8 +305,15 @@ def limits():
     resource.setrlimit(resource.RLIMIT_CPU,(600,600))
     resource.setrlimit(resource.RLIMIT_NOFILE,(256,256))
     resource.setrlimit(resource.RLIMIT_FSIZE,(256*1024**2,256*1024**2))
+def credential_names(role):
+    return {'ingest':['APCA_API_KEY_ID','APCA_API_SECRET_KEY','ALPACA_API_KEY','ALPACA_SECRET_KEY','MASSIVE_API_KEY'],
+            'broker':['APCA_API_KEY_ID','APCA_API_SECRET_KEY','ALPACA_API_KEY','ALPACA_SECRET_KEY'],
+            'live-broker':['KERRCO_LIVE_ALPACA_API_KEY','KERRCO_LIVE_ALPACA_SECRET_KEY'],
+            'model':['OPENAI_API_KEY','XAI_API_KEY','KERRCO_ENABLE_MODEL_PROVIDER']}.get(role,[])
+
 def sandbox(role,args,probe=False,selected_runner=None):
     verify_base()
+    if any(arg.split('=',1)[0]in ['--database-url','--state-dir']for arg in args):fail('Protected database and state paths are fixed by the selected capability profile')
     manifest=json.loads((BASE/'INSTALL.json').read_text())
     digest=selected_runner or manifest['binary_sha256']
     if selected_runner and role!='validator':fail('Explicit historical runner selection is validator-only')
@@ -316,25 +328,28 @@ def sandbox(role,args,probe=False,selected_runner=None):
         # This fixed metadata-only preflight also protects older installed
         # binaries from spending a request frozen for another executable.
         sql("SELECT quant_validation.preflight_runner('"+args[2]+"','"+digest+"');",role='validator',capture=True)
-    if role not in ['research','validator','operator','web','ingest']:fail('Unknown protected role')
+    if role not in ['research','validator','operator','web','ingest','broker','live-broker','model','source']:fail('Unknown protected role')
     b=['bwrap','--unshare-all','--unshare-user','--disable-userns','--assert-userns-disabled','--new-session','--die-with-parent','--cap-drop','ALL','--clearenv',
        '--ro-bind','/usr','/usr','--symlink','usr/bin','/bin','--symlink','usr/lib','/lib','--symlink','usr/lib64','/lib64','--symlink','usr/sbin','/sbin',
        '--proc','/proc','--dev','/dev','--size',str(64*1024**2),'--tmpfs','/tmp','--dir','/etc','--dir','/opt/kerrco','--dir','/run/kerrco',
        '--ro-bind',str(binary),'/opt/kerrco/kerrco','--ro-bind',str(SOCKET),'/run/kerrco/socket']
-    if role in ['web','ingest']:
+    if role in ['web','ingest','broker','live-broker','model','source']:
         b+=['--share-net']
     for path in ['/etc/hosts','/etc/resolv.conf','/etc/ssl/certs','/etc/localtime']:
         if Path(path).exists():b+=['--ro-bind',path,path]
     if role in ['validator','operator']:
-        b+=['--bind',str(BASE/'private/state'),'/work/state','--ro-bind',str(BASE/'private/inbox'),'/inbox']
-        if role=='operator':b+=['--ro-bind',str(BASE/'public/state'),'/research-state']
+        state=BASE/'private/state/operator-store' if role=='operator'else BASE/'private/state'
+        b+=['--bind',str(state),'/work/state','--ro-bind',str(BASE/'private/inbox'),'/inbox']
+        if role=='operator':b+=['--ro-bind',str(BASE/'public/state'),'/research-state','--ro-bind',str(BASE/'execution/state'),'/execution-state']
+    elif role in ['broker','live-broker','model','source']:
+        tree={'broker':'execution','live-broker':'execution','model':'model','source':'source'}[role]
+        b+=['--bind',str(BASE/tree/'state'),'/work/state','--ro-bind',str(BASE/tree/'inbox'),'/inbox']
     else:
         b+=['--ro-bind' if role=='web' else '--bind',str(BASE/'public/state'),'/work/state',
             '--ro-bind',str(BASE/'public/inbox'),'/inbox']
-    for key,value in env(role,True).items():b+=['--setenv',key,value]
-    if role=='ingest':
-        for key in ['APCA_API_KEY_ID','APCA_API_SECRET_KEY','ALPACA_API_KEY','ALPACA_SECRET_KEY','MASSIVE_API_KEY']:
-            if key in os.environ:b+=['--setenv',key,os.environ[key]]
+    for key,value in env('broker' if role=='live-broker' else role,True).items():b+=['--setenv',key,value]
+    for key in credential_names(role):
+        if key in os.environ:b+=['--setenv',key,os.environ[key]]
     b+=['--chdir','/work/state','--']
     if probe:
         b+=['/usr/bin/python3','-c',PROBE]
@@ -386,7 +401,7 @@ raise SystemExit(0 if all(checks.values()) else 1)
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--runner',help='Exact previously installed digest; validator profile only')
-    parser.add_argument('command',choices=['init','start','resume','stop','status','web-start','web-stop','research','validator','operator','ingest','web','probe'])
+    parser.add_argument('command',choices=['init','start','resume','stop','status','web-start','web-stop','research','validator','operator','ingest','broker','live-broker','model','source','web','probe'])
     parser.add_argument('args',nargs=argparse.REMAINDER)
     args=parser.parse_args()
     if args.command=='init':init();return

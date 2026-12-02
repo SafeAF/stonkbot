@@ -1,5 +1,7 @@
 # Implementation and qualification status
 
+Current expanded implementation: [all-phase V4 status](V4_STATUS.md), [implementation plan](ALL_PHASES_PLAN.md), [final V4 verification](V4_VERIFICATION.md), and [operating guide](../operations/OPERATING.md). Finite orchestration, optional model adapters, instrument catalogs, synthetic calibration, prospective evidence, source revisions and guarded execution are now implemented. The historical V1–V3 status below is retained; it does not describe the current feature inventory.
+
 Implementation authorized by the user's follow-up on 2026-12-01 after the architecture plan. The original planning-only assignment was completed first; the follow-up authorized local implementation. No remote deployment, provider spending, brokerage activation or capital action followed from it.
 
 The follow-up implementation adds real-data acquisition adapters, protected confirmation, and durable internal-paper portfolio management. This is a substantial working local research platform. The architecture's G1–G8 production/scientific gates remain unaccepted. Synthetic fixture and structural checks are preserved separately from real-data, model-quality, scientific, paper-broker, host-isolation and live-capital qualification.
@@ -26,7 +28,7 @@ The first complete full-suite pass was followed by calendar/knowledge/walk-forwa
 
 ## Decisions and deliberate limits
 
-The code uses a narrow custom pure Rust research kernel to exercise the planned temporal and financial contracts. The proposed LEAN/Nautilus executable fit benchmark and final adopt/build review have not been performed. This prototype is not evidence that a custom engine is the best full production choice. Extending its scope needs that decision and independent review.
+The code uses a narrow custom pure Rust research kernel to exercise the planned temporal and financial contracts. The later [engine-fit receipt and ADR](ENGINE_FIT.md) execute six bounded custom fixtures and inspect installed tools against primary API documentation. LEAN/Nautilus comparative execution remains unrun; full production adoption remains unresolved. This prototype is not evidence that a custom engine is the best full production choice. Extending its scope needs that decision and independent review.
 
 Financial wire values are integer micro-unit strings (`backtest-result/2`, and version 3 inside action-aware reports) to preserve i128 exactly across JSON consumers and tagged event decoding. Financial arithmetic is checked integer arithmetic; indicators/statistical diagnostics are f64 and are not promised bit-identical across all CPU/compiler/platform combinations. Run receipts pin executable and lockfile identities for the local environment.
 

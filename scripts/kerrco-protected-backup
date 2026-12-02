@@ -1,0 +1,352 @@
+#!/usr/bin/env python3
+"""Private protected backups and restore qualification in a separate SCRAM cluster.
+Never restores over a running authority, imports runtime roles, or resets budgets.
+"""
+import argparse
+import contextlib
+import fcntl
+import gzip
+import hashlib
+import importlib.machinery
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = Path(__file__).resolve().parent.parent
+BASE = ROOT / '.runtime/protected'
+SELECTED = ('FORMAT', 'INSTALL.json', 'public/state', 'public/inbox', 'public/acquisition-plans', 'private/state', 'private/inbox', 'execution/state', 'execution/inbox', 'model/state', 'model/inbox', 'source/state', 'source/inbox')
+MARKER = 'kerrco-protected-backup/1'
+MAX_FILES = 100000
+MAX_BYTES = 8 * 1024**3
+
+
+def fail(message):
+    raise RuntimeError(message)
+
+
+def slug(value):
+    if not re.fullmatch(r'[a-z0-9][a-z0-9_-]{0,79}', value):
+        raise argparse.ArgumentTypeError('NAME must be a lowercase slug of 1 to 80 characters')
+    return value
+
+
+def protected():
+    path = ROOT / 'scripts/kerrco-protected'
+    loader = importlib.machinery.SourceFileLoader('protected_backup_runtime', str(path))
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+def pg_client(name):
+    path = Path('/usr/bin') / name
+    version = subprocess.check_output([str(path), '--version'], text=True)
+    if not re.search(r'PostgreSQL\)? 15\.', version):
+        fail('Protected restore qualification requires PostgreSQL 15 clients')
+    return str(path)
+
+
+def secure_dir(path):
+    if path.is_symlink():
+        fail('Refusing symlink directory')
+    path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    info = path.stat()
+    if info.st_uid != os.getuid() or not stat.S_ISDIR(info.st_mode):
+        fail('Directory identity mismatch')
+    os.chmod(path, 0o700)
+
+
+def regular(path):
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1:
+        fail('Refusing nonregular, linked, or foreign-owned backup input')
+    return info
+
+
+def sha(path):
+    regular(path)
+    result = hashlib.sha256()
+    with path.open('rb') as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b''):
+            result.update(chunk)
+    return result.hexdigest()
+
+
+def write_json(path, value):
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, 'w') as dest:
+        json.dump(value, dest, sort_keys=True, indent=2)
+        dest.write('\n')
+        dest.flush()
+        os.fsync(dest.fileno())
+
+
+def copy_selected(base, stage):
+    files = {}
+    size = 0
+    missing = []
+    for selected in SELECTED:
+        source = base / selected
+        if not source.exists() and not source.is_symlink():
+            missing.append(selected)
+            continue
+        paths = [source]
+        if source.is_dir() and not source.is_symlink():
+            paths += sorted(source.rglob('*'))
+        for item in paths:
+            if item.is_symlink():
+                fail('Symlink in selected protected backup tree')
+            relative = item.relative_to(base)
+            # LOCK/.stage files are process coordination, never durable history.
+            if item.name == 'LOCK' or item.name.endswith('.lock') or item.name.startswith('.stage-'):
+                continue
+            target = stage / 'files' / relative
+            if item.is_dir():
+                secure_dir(target)
+                continue
+            info = regular(item)
+            size += info.st_size
+            if len(files) >= MAX_FILES or size > MAX_BYTES:
+                fail('Protected artifact backup exceeds finite size/count budget')
+            secure_dir(target.parent)
+            before = sha(item)
+            with item.open('rb') as src, target.open('xb') as out:
+                shutil.copyfileobj(src, out, 1024 * 1024)
+                out.flush()
+                os.fsync(out.fileno())
+            os.chmod(target, 0o600)
+            if sha(target) != before or sha(item) != before:
+                fail('Selected artifact changed while backing up; package remains incomplete')
+            files[str(Path('files') / relative)] = before
+    return files, missing
+
+
+def compress_runners(base, stage):
+    secure_dir(stage / 'runners')
+    entries = {}
+    for source in sorted((base / 'bin').iterdir()):
+        if not re.fullmatch('[0-9a-f]{64}', source.name):
+            fail('Unrecognized installed runner name')
+        regular(source)
+        if source.stat().st_mode & 0o222 or sha(source) != source.name:
+            fail('Installed runner is writable or has incorrect digest')
+        target = stage / 'runners' / (source.name + '.gz')
+        digest = hashlib.sha256()
+        with source.open('rb') as src, target.open('xb') as raw:
+            with gzip.GzipFile(filename='', mode='wb', fileobj=raw, compresslevel=1, mtime=0) as out:
+                for chunk in iter(lambda: src.read(1024 * 1024), b''):
+                    digest.update(chunk)
+                    out.write(chunk)
+            raw.flush()
+            os.fsync(raw.fileno())
+        os.chmod(target, 0o600)
+        if digest.hexdigest() != source.name or sha(source) != source.name:
+            fail('Installed runner changed during compression')
+        entries[str(Path('runners') / target.name)] = {'sha256': sha(target), 'uncompressed_sha256': source.name}
+    if not entries:
+        fail('No immutable installed runner captured')
+    return entries
+
+
+def create(name):
+    runtime = protected()
+    runtime.verify_base()
+    backup_dir = BASE / 'private/backups'
+    secure_dir(backup_dir)
+    target = backup_dir / slug(name)
+    if target.exists() or target.is_symlink():
+        fail('Backup name already exists; immutable packages are never overwritten')
+    lockfd = os.open(backup_dir / 'BACKUP.lock', os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    try:
+        fcntl.flock(lockfd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        stage = Path(tempfile.mkdtemp(prefix='.incomplete-', dir=backup_dir))
+        os.chmod(stage, 0o700)
+        # pg_dump owns one consistent database snapshot. Every committed DB
+        # artifact reference is published first, so later immutable file copies
+        # form a safe superset, without stopping the protected service.
+        env = runtime.env('admin')
+        identity = subprocess.check_output(['psql', '-XAt', '-v', 'ON_ERROR_STOP=1', '-c', 'SELECT current_database()'], env=env, text=True).strip()
+        if identity != runtime.DB:
+            fail('Protected backup database identity mismatch')
+        with (stage / 'dump.log').open('xb') as log:
+            subprocess.run([pg_client('pg_dump'), '--format=custom', '--no-owner', '--no-acl', '--file', str(stage / 'registry.dump')], env=env, stdout=log, stderr=log, check=True, timeout=600)
+        os.chmod(stage / 'registry.dump', 0o600)
+        files, missing = copy_selected(BASE, stage)
+        runners = compress_runners(BASE, stage)
+        (stage / 'dump.log').unlink()
+        package = {'schema': MARKER, 'database': runtime.DB, 'created_at': int(time.time()), 'registry_sha256': sha(stage / 'registry.dump'), 'files': files, 'runners': runners, 'absent_optional_paths': missing, 'consistency': 'consistent registry snapshot plus immutable artifact superset; inbox/checkpoint files sampled afterward', 'excluded': ['original role credentials', 'postgres data/WAL', 'logs', 'process receipts', 'backups', 'restore proofs'], 'restore_tested': False, 'live_eligible': False}
+        write_json(stage / 'PACKAGE.json', package)
+        os.rename(stage, target)
+        fd = os.open(backup_dir, os.O_RDONLY | os.O_DIRECTORY)
+        os.fsync(fd)
+        os.close(fd)
+        return {'backup': name, 'registry_sha256': package['registry_sha256'], 'artifact_files': len(files), 'installed_runners': len(runners), 'restore_tested': False, 'live_eligible': False}
+    finally:
+        os.close(lockfd)
+
+
+def safe_relative(name):
+    path = Path(name)
+    if path.is_absolute() or '..' in path.parts or str(path) != name or not path.parts or path.parts[0] not in ('files', 'runners'):
+        fail('Invalid protected package path')
+    return path
+
+
+def verify_package(path):
+    if path.is_symlink() or not path.is_dir() or path.stat().st_uid != os.getuid():
+        fail('Protected backup directory identity mismatch')
+    regular(path / 'PACKAGE.json')
+    package = json.loads((path / 'PACKAGE.json').read_text())
+    if package.get('schema') != MARKER or package.get('database') != 'kerrco_quant_protected' or package.get('live_eligible') is not False:
+        fail('Protected package marker/authority mismatch')
+    if sha(path / 'registry.dump') != package['registry_sha256']:
+        fail('Protected registry dump checksum mismatch')
+    for name, expected in package['files'].items():
+        if sha(path / safe_relative(name)) != expected:
+            fail('Protected artifact checksum mismatch')
+    for name, expected in package['runners'].items():
+        target = path / safe_relative(name)
+        if sha(target) != expected['sha256']:
+            fail('Compressed runner checksum mismatch')
+        digest = hashlib.sha256()
+        with gzip.open(target, 'rb') as source:
+            size = 0
+            for chunk in iter(lambda: source.read(1024 * 1024), b''):
+                size += len(chunk)
+                if size > 1024**3:
+                    fail('Runner decompression exceeds finite bound')
+                digest.update(chunk)
+        if digest.hexdigest() != expected['uncompressed_sha256'] or target.name != digest.hexdigest() + '.gz':
+            fail('Installed runner uncompressed identity mismatch')
+    return package
+
+
+def quote_identifier(value):
+    return '"' + value.replace('"', '""') + '"'
+
+
+def query(env, sql):
+    return subprocess.check_output(['psql', '-XAt', '-v', 'ON_ERROR_STOP=1'], input=sql, env=env, text=True)
+
+
+def revoke_public(env):
+    query(env, "SELECT format('REVOKE ALL ON DATABASE %I FROM PUBLIC',current_database()) \\gexec\nSELECT format('REVOKE ALL ON SCHEMA %I FROM PUBLIC',nspname) FROM pg_namespace WHERE nspname NOT LIKE 'pg_%' AND nspname<>'information_schema' \\gexec\nSELECT format('REVOKE ALL ON ALL TABLES IN SCHEMA %I FROM PUBLIC',nspname) FROM pg_namespace WHERE nspname NOT LIKE 'pg_%' AND nspname<>'information_schema' \\gexec\nSELECT format('REVOKE ALL ON ALL SEQUENCES IN SCHEMA %I FROM PUBLIC',nspname) FROM pg_namespace WHERE nspname NOT LIKE 'pg_%' AND nspname<>'information_schema' \\gexec\nSELECT format('REVOKE ALL ON ALL FUNCTIONS IN SCHEMA %I FROM PUBLIC',nspname) FROM pg_namespace WHERE nspname NOT LIKE 'pg_%' AND nspname<>'information_schema' \\gexec\n")
+
+
+def fingerprints(env):
+    inventory = json.loads(query(env, "SELECT coalesce(json_agg(json_build_array(n.nspname,c.relname,c.relkind) ORDER BY n.nspname,c.relname),'[]'::json) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname NOT LIKE 'pg_%' AND n.nspname<>'information_schema' AND c.relkind IN ('r','p','S');"))
+    result = {}
+    for schema, name, kind in inventory:
+        identifier = quote_identifier(schema) + '.' + quote_identifier(name)
+        sql = 'COPY (SELECT md5(to_jsonb(t)::text) FROM ' + identifier + ' t ORDER BY 1) TO STDOUT;' if kind != 'S' else 'COPY (SELECT last_value,is_called FROM ' + identifier + ') TO STDOUT;'
+        process = subprocess.Popen(['psql', '-XAt', '-v', 'ON_ERROR_STOP=1', '-c', sql], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        digest = hashlib.sha256()
+        rows = 0
+        for line in process.stdout:
+            digest.update(line)
+            rows += 1
+        error = process.stderr.read()
+        if process.wait(timeout=60):
+            fail('Isolated table fingerprint failed: ' + error.decode(errors='replace')[:256])
+        result[schema + '.' + name] = {'kind': kind, 'rows': rows, 'sha256': digest.hexdigest()}
+    return result
+
+
+def restore_check(name):
+    runtime = protected()
+    runtime.verify_identity()
+    package_path = BASE / 'private/backups' / slug(name)
+    if package_path.is_symlink():
+        fail('Refusing symlink backup package')
+    package = verify_package(package_path)
+    proof_parent = BASE / 'private/restore-proofs'
+    secure_dir(proof_parent)
+    proof = Path(tempfile.mkdtemp(prefix=name + '-', dir=proof_parent))
+    os.chmod(proof, 0o700)
+    # Unix socket paths are bounded by the kernel; use a separate private short
+    # path, removed after the isolated server is verified stopped.
+    socket = Path(tempfile.mkdtemp(prefix='kq-restore-', dir='/tmp'))
+    os.chmod(socket, 0o700)
+    admin = 'restore_admin_' + secrets.token_hex(6)
+    secret = secrets.token_urlsafe(48)
+    pwfile = proof / '.temporary-init-password'
+    fd = os.open(pwfile, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, 'w') as dest:
+        dest.write(secret + '\n')
+    env = {'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8', 'HOME': '/nonexistent', 'PGHOST': str(socket), 'PGUSER': admin, 'PGPASSWORD': secret, 'PGDATABASE': 'postgres', 'PGOPTIONS': '-c timezone=UTC -c extra_float_digits=3'}
+    pgdata = proof / 'postgres'
+    started = False
+    try:
+        with (proof / 'init.log').open('xb') as log:
+            subprocess.run([str(runtime.PGBIN / 'initdb'), '-D', str(pgdata), '-L', str(runtime.PGSHARE), '--no-locale', '--encoding=UTF8', '--auth-local=scram-sha-256', '--auth-host=reject', '-U', admin, '--pwfile', str(pwfile)], stdout=log, stderr=log, check=True, timeout=60)
+        pwfile.unlink()
+        with (pgdata / 'postgresql.conf').open('a') as config:
+            config.write("\nlisten_addresses=''\nunix_socket_directories='" + str(socket) + "'\nunix_socket_permissions=0700\nmax_connections=10\nshared_buffers='32MB'\npassword_encryption='scram-sha-256'\nlog_statement='none'\nlog_min_error_statement='panic'\n")
+        subprocess.run([str(runtime.PGBIN / 'pg_ctl'), '-D', str(pgdata), '-l', str(proof / 'postgres.log'), '-w', 'start'], stdout=subprocess.DEVNULL, check=True, timeout=60)
+        started = True
+        if query(env, 'SHOW listen_addresses;').strip() != '' or query(env, 'SHOW unix_socket_permissions;').strip() != '0700':
+            fail('Isolated restore transport controls differ')
+        roles = query(env, "SELECT rolname FROM pg_roles WHERE rolname NOT LIKE 'pg_%' ORDER BY rolname;").splitlines()
+        if roles != [admin]:
+            fail('Unexpected nonbuiltin role in isolated restore cluster')
+        snapshots = []
+        for database in ('backup_reference', 'backup_candidate'):
+            subprocess.run(['createdb', '--maintenance-db=postgres', database], env=env, check=True, timeout=30)
+            restored_env = {**env, 'PGDATABASE': database}
+            with (proof / (database + '.log')).open('xb') as log:
+                subprocess.run([pg_client('pg_restore'), '--no-owner', '--no-acl', '--exit-on-error', '--dbname', database, str(package_path / 'registry.dump')], env=restored_env, stdout=log, stderr=log, check=True, timeout=600)
+            # No other login exists; strip default PUBLIC function execution and
+            # schema/database access before inspecting data or opening new clients.
+            revoke_public(restored_env)
+            snapshots.append(fingerprints(restored_env))
+        if snapshots[0] != snapshots[1]:
+            fail('Reference and candidate restore table/sequence fingerprints differ')
+        # Recheck artifact bytes after both DB restores; all private budget tables
+        # are included in the same full inventory, not a handpicked public subset.
+        verify_package(package_path)
+        write_json(proof / 'TABLE-FINGERPRINTS.json', snapshots[1])
+        receipt = {'schema': 'protected-restore-proof/1', 'backup': name, 'registry_sha256': package['registry_sha256'], 'method': 'two separate fresh databases restored from the same immutable dump; every user table row and sequence state fingerprint compared', 'tables': sum(v['kind'] != 'S' for v in snapshots[1].values()), 'sequences': sum(v['kind'] == 'S' for v in snapshots[1].values()), 'table_rows': sum(v['rows'] for v in snapshots[1].values() if v['kind'] != 'S'), 'table_fingerprints_sha256': sha(proof / 'TABLE-FINGERPRINTS.json'), 'artifacts_verified': len(package['files']), 'installed_runners_verified': len(package['runners']), 'original_runtime_modified': False, 'runtime_roles_imported': False, 'no_tcp': True, 'socket_auth': 'scram-sha-256', 'passed': True, 'live_eligible': False, 'proof_directory': str(proof)}
+    finally:
+        if pwfile.exists():
+            pwfile.unlink()
+        active = started or ((pgdata / 'PG_VERSION').exists() and subprocess.run([str(runtime.PGBIN / 'pg_ctl'), '-D', str(pgdata), 'status'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0)
+        if active:
+            subprocess.run([str(runtime.PGBIN / 'pg_ctl'), '-D', str(pgdata), '-m', 'fast', '-w', 'stop'], stdout=subprocess.DEVNULL, check=True, timeout=60)
+        shutil.rmtree(socket)
+    receipt['isolated_cluster_stopped'] = True
+    write_json(proof / 'RESTORE-PROOF.json', receipt)
+    return receipt
+
+
+def main():
+    os.umask(0o077)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('command', choices=('create', 'verify', 'restore-check'))
+    parser.add_argument('name', type=slug)
+    args = parser.parse_args()
+    if args.command == 'create':
+        receipt = create(args.name)
+    elif args.command == 'verify':
+        package = verify_package(BASE / 'private/backups' / args.name)
+        receipt = {'backup': args.name, 'checksums_verified': True, 'artifact_files': len(package['files']), 'installed_runners': len(package['runners']), 'restore_tested': False}
+    else:
+        receipt = restore_check(args.name)
+    print(json.dumps(receipt, sort_keys=True))
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (RuntimeError, subprocess.SubprocessError, OSError, ValueError) as error:
+        print('Protected backup failed: ' + str(error), file=sys.stderr)
+        sys.exit(1)

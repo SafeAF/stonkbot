@@ -19,7 +19,7 @@ fn shell(title: &str, content: &str) -> Html<String> {
     Html(format!(
         r#"<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{} · Kerrco Quant</title><style>
 :root{{color-scheme:dark;font:15px/1.5 system-ui,sans-serif;background:#10151d;color:#dce3eb}}*{{box-sizing:border-box}}body{{margin:0}}a{{color:#78c1c3;text-decoration:none}}a:hover{{text-decoration:underline}}header{{border-bottom:1px solid #2c3541;padding:22px 4vw;display:flex;justify-content:space-between;gap:20px}}header strong{{letter-spacing:.09em}}nav{{padding:14px 4vw;background:#151c26;display:flex;gap:24px;flex-wrap:wrap}}main{{padding:32px 4vw;max-width:1500px;margin:auto}}h1{{font-size:30px;letter-spacing:-.03em;margin:0 0 8px}}h2{{font-size:18px;margin-top:32px}}.muted{{color:#9daaba}}.pill{{font:12px ui-monospace,monospace;border:1px solid #61714c;color:#d2db98;border-radius:4px;padding:5px 9px;white-space:nowrap}}.banner{{padding:14px 18px;background:#2b241a;border-left:3px solid #c4a06a;margin:20px 0;color:#dfc99c}}.cards{{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:16px;margin:24px 0}}.card{{background:#19222d;border:1px solid #2b3746;padding:18px;border-radius:7px}}.number{{font-size:30px;font-variant-numeric:tabular-nums}}table{{width:100%;border-collapse:collapse;background:#151d27;font-size:13px}}th,td{{text-align:left;padding:12px 14px;border-bottom:1px solid #2b3543;vertical-align:top}}th{{color:#9baec4;font-weight:500}}.scroll{{overflow:auto}}code,pre{{font:12px/1.55 ui-monospace,monospace}}pre{{white-space:pre-wrap;overflow-wrap:anywhere;background:#18212b;padding:18px;border-radius:6px}}.hash{{font-family:ui-monospace,monospace;font-size:12px;overflow-wrap:anywhere}}svg{{width:100%;max-height:260px;background:#17212b;border:1px solid #2b3543}}footer{{margin-top:32px;font-size:12px;color:#8e9eb1}}.status{{color:#dfc99c}}@media(max-width:600px){{header{{display:block}}header .pill{{display:inline-block;margin-top:10px}}td,th{{padding:8px}}}}
-</style><header><strong>KERRCO / QUANT</strong><span class="pill">LOCAL RESEARCH · LIVE ROUTING DISABLED</span></header><nav><a href="/">Command center</a><a href="/datasets">Data catalog</a><a href="/acquisitions">Data acquisitions</a><a href="/research">Research laboratory</a><a href="/portfolios">Portfolios</a><a href="/knowledge">Knowledge base</a><a href="/reports">Reports</a><a href="/api/status">Status JSON</a></nav><main><h1>{}</h1>{}<footer>Historical simulations are hypothetical. Fixture runs are synthetic. Statistical qualification and live capital authorization are separate gates.</footer></main></html>"#,
+</style><header><strong>KERRCO / QUANT</strong><span class="pill">LOCAL RESEARCH · LIVE ROUTING DISABLED</span></header><nav><a href="/">Command center</a><a href="/datasets">Data catalog</a><a href="/acquisitions">Data acquisitions</a><a href="/research">Research laboratory</a><a href="/program">Program operations</a><a href="/portfolios">Portfolios</a><a href="/knowledge">Knowledge base</a><a href="/reports">Reports</a><a href="/api/status">Status JSON</a></nav><main><h1>{}</h1>{}<footer>Historical simulations are hypothetical. Fixture runs are synthetic. Statistical qualification and live capital authorization are separate gates.</footer></main></html>"#,
         escape(title),
         escape(title),
         content
@@ -282,8 +282,11 @@ async fn knowledge(
     let term = query.get("q").map_or("", String::as_str);
     match s.registry.knowledge(term).await {
         Ok(records) => {
-            let mut body=format!("<p class=\"muted\">Durable hypotheses, exact source excerpts, contradictions, and replay observations. Text is evidence; it cannot authorize execution.</p><form action=\"/knowledge\" method=\"get\"><label>Search records <input name=\"q\" value=\"{}\" maxlength=\"1024\"></label> <button>Search</button></form>",escape(term));
+            let mut body=format!("<p class=\"muted\">Durable hypotheses, exact source excerpts, contradictions, and replay observations. Text is evidence; it cannot authorize execution. Search covers the first 8,192 characters per record. Large records show a bounded preview; the complete evidence remains retained.</p><form action=\"/knowledge\" method=\"get\"><label>Search records <input name=\"q\" value=\"{}\" maxlength=\"1024\"></label> <button>Search</button></form>",escape(term));
             for record in records {
+                if record["search_truncated"] == true {
+                    body+="<p class=\"muted\">Search coverage is truncated for the following record.</p>";
+                }
                 body += &format!(
                     "<h2>{}</h2><p class=\"hash\">{}</p><pre>{}</pre>",
                     escape(record["kind"].as_str().unwrap_or("record")),
@@ -321,6 +324,112 @@ async fn api(State(s): State<Service>) -> axum::response::Response {
         Ok(v) => Json(v).into_response(),
         Err(e) => err(e),
     }
+}
+struct ProgramSection {
+    slug: &'static str,
+    title: &'static str,
+    description: &'static str,
+    view: &'static str,
+    columns: &'static [(&'static str, &'static str)],
+}
+const PROGRAM_SECTIONS:&[ProgramSection]=&[
+    ProgramSection{slug:"campaigns",title:"Research campaigns",description:"Finite registered trials, retained reservations and exploratory outcomes. Display names do not create another search budget.",view:"quant_public.program_campaigns",columns:&[("id","Campaign"),("state","State"),("question","Question"),("trials_reserved","Trials reserved"),("attempt_slots_reserved","Attempt slots"),("outcome","Outcome")]},
+    ProgramSection{slug:"schedules",title:"Schedules and leases",description:"One bounded UTC due window per campaign. A scheduler step claims at most one campaign; cancellation and lease expiry fence stale output.",view:"quant_public.program_schedules",columns:&[("id","Campaign"),("state","State"),("not_before","Not before UTC"),("deadline","Deadline UTC"),("attempts","Attempts"),("max_attempts","Attempt cap"),("fence","Fence"),("cancellation_revision","Cancel revision")]},
+    ProgramSection{slug:"models",title:"Model request receipts",description:"Optional explicitly enabled proposals. Unknown spend stays reserved. No model quality or scientific acceptance is implied; prompt and response content are excluded.",view:"quant_public.program_model_calls",columns:&[("id","Request"),("provider","Provider"),("requested_model","Requested model"),("state","State"),("reserved_microusd","Reserved microUSD"),("estimated_actual_microusd","Estimated microUSD"),("disposition","Disposition")]},
+    ProgramSection{slug:"budgets",title:"Model budget ceilings",description:"Task, seat, campaign, provider, UTC-day and UTC-month ceilings overlap. Their totals are controls, not separate provider bills. Zero configured capacity disables a call.",view:"quant_public.program_model_budgets",columns:&[("id","Ceiling"),("limit_microusd","Limit microUSD"),("spent_microusd","Estimated spent microUSD"),("reserved_microusd","Reserved microUSD"),("available_microusd","Available microUSD")]},
+    ProgramSection{slug:"catalog",title:"Instrument catalog versions",description:"Immutable instrument, identity and factor-map catalog metadata. Original publication availability remains a separate evidence question.",view:"quant_public.program_catalog",columns:&[("id","Catalog"),("created_at","Captured UTC"),("object_hash","Object hash"),("availability_basis","Availability basis"),("instrument_count","Instruments")]},
+    ProgramSection{slug:"gates",title:"Phase acceptance records",description:"Software review receipts remain separate from scientific qualification and human capital authorization. A recorded software review cannot create either.",view:"quant_public.program_gates",columns:&[("id","Proposal"),("phase","Phase"),("scope","Scope"),("reviews","Reviews"),("approved_software_reviews","Approved software"),("rejected_reviews","Rejected"),("inconclusive_reviews","Inconclusive")]},
+    ProgramSection{slug:"restrictions",title:"Data restrictions",description:"Blocking data restrictions and retained resolutions. The reason and supporting documents remain in the operator record.",view:"quant_public.program_restrictions",columns:&[("id","Restriction"),("subject_id","Subject"),("blocking","Blocking"),("resolved","Resolved"),("created_at","Captured UTC")]},
+    ProgramSection{slug:"evidence",title:"Research evidence artifacts",description:"Typed feature, temporal, calibration and analysis artifact identities. This interface exposes metadata; licensed payloads and original text remain outside the read model.",view:"quant_public.program_evidence",columns:&[("id","Artifact"),("kind","Evidence kind"),("created_at","Captured UTC"),("qualified","Qualified"),("live_eligible","Live eligible")]},
+    ProgramSection{slug:"monitors",title:"Prospective monitoring",description:"Frozen planned looks and retained missing, stop, restart and contamination events. Event counts alone do not establish healthy performance; the monitor CLI evaluates the frozen policy.",view:"quant_public.program_monitors",columns:&[("id","Monitor"),("strategy_id","Strategy"),("planned_looks","Planned looks"),("recorded_looks","Recorded looks"),("missing_looks","Missing looks"),("contamination_recorded","Contamination"),("last_control_event","Last control")]},
+    ProgramSection{slug:"execution",title:"Execution lanes",description:"Journal versions and operating state only. Broker identity, balances, order details, signatures and authority receipts are excluded. An activated offline fixture is not proof of a broker connection.",view:"quant_public.program_execution",columns:&[("id","Lane"),("environment","Environment"),("version","Version"),("activated","Activated"),("killed","Killed"),("order_count","Retained orders"),("incident_count","Incidents"),("revocation_epoch","Authority epoch")]},
+    ProgramSection{slug:"incidents",title:"Execution incidents",description:"Retained incident sequence, time and revocation epoch. Use the authorized execution CLI for the reason and recovery evidence; this page has no action controls.",view:"quant_public.program_incidents",columns:&[("lane_id","Lane"),("sequence","Sequence"),("at","Event time UTC seconds"),("revocation_epoch","Authority epoch")]},
+];
+fn program_section(slug: &str) -> Option<&'static ProgramSection> {
+    PROGRAM_SECTIONS.iter().find(|s| s.slug == slug)
+}
+async fn program_records(s: &Service, section: &ProgramSection) -> Result<Vec<Value>, sqlx::Error> {
+    // The relation is exclusively selected from this compiled allowlist.
+    let sql = format!(
+        "SELECT record FROM {} ORDER BY created_at DESC NULLS LAST,id LIMIT 100",
+        section.view
+    );
+    sqlx::query_scalar(&sql).fetch_all(s.registry.pool()).await
+}
+fn program_table(section: &ProgramSection, records: &[Value]) -> String {
+    let mut html = String::from("<div class=\"scroll\"><table><tr>");
+    for (_, label) in section.columns {
+        html += &format!("<th>{}</th>", escape(label));
+    }
+    html += "</tr>";
+    if records.is_empty() {
+        html += &format!(
+            "<tr><td colspan=\"{}\">No records have been captured for this section.</td></tr>",
+            section.columns.len()
+        );
+    }
+    for record in records {
+        html += "<tr>";
+        for (key, _) in section.columns {
+            let value = &record[*key];
+            let text = match value {
+                Value::String(s) => s.clone(),
+                Value::Null => "unavailable".into(),
+                _ => value.to_string(),
+            };
+            html += &format!("<td class=\"hash\">{}</td>", escape(&text));
+        }
+        html += "</tr>";
+    }
+    html+="</table></div><p class=\"muted\">Latest 100 records. All times are UTC unless explicitly marked as Unix seconds.</p>";
+    html
+}
+async fn program(State(s): State<Service>) -> axum::response::Response {
+    let mut body=String::from("<p class=\"muted\">Research, evidence and operating state across all implemented phases.</p><div class=\"banner\">Read-only local operating console. Software implementation, scientific qualification, broker operating evidence and human capital authority remain separate records.</div><div class=\"cards\">");
+    for section in PROGRAM_SECTIONS {
+        match program_records(&s,section).await{
+            Ok(records)=>body+=&format!("<div class=\"card\"><h2><a href=\"/program/{}\">{}</a></h2><div class=\"number\">{}{}</div><p class=\"muted\">{}</p></div>",section.slug,escape(section.title),records.len(),if records.len()==100{"+"}else{""},escape(section.description)),
+            Err(e)=>return err(e),
+        }
+    }
+    body+="</div><p class=\"muted\">Counts show up to the latest 100 records per section. Raw source/model payloads, broker account details and authority documents are excluded. <a href=\"/api/program\">Metadata JSON</a></p>";
+    shell("Program operations", &body).into_response()
+}
+async fn program_detail(
+    State(s): State<Service>,
+    Path(slug): Path<String>,
+) -> axum::response::Response {
+    let Some(section) = program_section(&slug) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    match program_records(&s, section).await {
+        Ok(records) => {
+            let body=format!("<p><a href=\"/program\">All program sections</a> · <a href=\"/api/program/{}\">Metadata JSON</a></p><p class=\"muted\">{}</p>{}",section.slug,escape(section.description),program_table(section,&records));
+            shell(section.title, &body).into_response()
+        }
+        Err(e) => err(e),
+    }
+}
+async fn api_program(State(s): State<Service>) -> axum::response::Response {
+    let mut sections = serde_json::Map::new();
+    for section in PROGRAM_SECTIONS {
+        match program_records(&s, section).await {
+            Ok(rows) => {
+                sections.insert(section.slug.into(), json!(rows));
+            }
+            Err(e) => return err(e),
+        }
+    }
+    Json(json!({"schema":"program-operating-metadata/1","limit_per_section":100,"sections":sections,"scientific_qualification":false,"live_capital_authorization":false})).into_response()
+}
+async fn api_program_detail(
+    State(s): State<Service>,
+    Path(slug): Path<String>,
+) -> axum::response::Response {
+    let Some(section) = program_section(&slug) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    match program_records(&s,section).await{Ok(rows)=>Json(json!({"schema":"program-section-metadata/1","section":section.slug,"limit":100,"records":rows})).into_response(),Err(e)=>err(e)}
 }
 async fn secure(
     headers: HeaderMap,
@@ -361,6 +470,10 @@ pub fn router(service: Service) -> Router {
         .route("/research", get(research))
         .route("/results/{id}", get(result))
         .route("/api/status", get(api))
+        .route("/program", get(program))
+        .route("/program/{section}", get(program_detail))
+        .route("/api/program", get(api_program))
+        .route("/api/program/{section}", get(api_program_detail))
         .route("/knowledge", get(knowledge))
         .route("/reports", get(reports))
         .route("/reports/{id}", get(report))
@@ -377,6 +490,173 @@ mod tests {
     #[test]
     fn hostile_text_is_escaped() {
         assert_eq!(escape("<script>\"&"), "&lt;script&gt;&quot;&amp;");
+    }
+    #[test]
+    fn program_sections_are_allowlisted_and_hostile_metadata_is_escaped() {
+        assert_eq!(PROGRAM_SECTIONS.len(), 11);
+        assert!(program_section("sources").is_none());
+        assert!(program_section("models;SELECT secret").is_none());
+        let section = program_section("campaigns").unwrap();
+        let rendered = program_table(
+            section,
+            &[
+                json!({"id":"a","question":"<script>alert(1)</script>","state":"<img src=x>","proposal_record":{"secret":"hidden"}}),
+            ],
+        );
+        assert!(!rendered.contains("<script>"));
+        assert!(rendered.contains("&lt;script&gt;"));
+        assert!(!rendered.contains("hidden"));
+        let model = program_section("models").unwrap();
+        assert!(model.columns.iter().all(|(key, _)| !matches!(
+            *key,
+            "proposal_record" | "response" | "prompt" | "account_id" | "signature_hex"
+        )));
+    }
+    #[tokio::test]
+    #[ignore = "requires dedicated kerrco_quant_test with current migrations and local roles"]
+    async fn postgres_program_web_uses_safe_views_and_read_only_actual_role() {
+        let url = std::env::var("KERRCO_TEST_DATABASE_URL").expect("dedicated test URL");
+        let admin = quant_app::registry::Registry::connect(&url).await.unwrap();
+        let db: String = sqlx::query_scalar("SELECT current_database()")
+            .fetch_one(admin.pool())
+            .await
+            .unwrap();
+        assert_eq!(db, "kerrco_quant_test");
+        admin.migrate().await.unwrap();
+        let web_url = url.replacen("kerrco_admin@", "kerrco_web@", 1);
+        let registry = quant_app::registry::Registry::connect(&web_url)
+            .await
+            .unwrap();
+        let role: String = sqlx::query_scalar("SELECT session_user::text")
+            .fetch_one(registry.pool())
+            .await
+            .unwrap();
+        assert_eq!(role, "kerrco_web");
+        let root =
+            std::env::temp_dir().join(format!("quant-program-web-{}", crate::store::unique()));
+        let service = Service::new(crate::store::Store::open(&root).unwrap(), &web_url)
+            .await
+            .unwrap();
+        for section in PROGRAM_SECTIONS {
+            let records = program_records(&service, section).await.unwrap();
+            assert!(records.len() <= 100);
+            for record in records {
+                for key in [
+                    "payload",
+                    "response",
+                    "proposal_record",
+                    "prompt",
+                    "content",
+                    "account_id",
+                    "cash",
+                    "signature_hex",
+                    "grant_document",
+                    "public_key_pem",
+                    "verified_grant",
+                ] {
+                    assert!(
+                        record.get(key).is_none(),
+                        "forbidden field {key} in {}",
+                        section.slug
+                    );
+                }
+            }
+        }
+        for forbidden in [
+            "quant.research_model_calls",
+            "quant_public.research_model_calls",
+            "quant.sources",
+            "quant.execution_authority_receipts",
+            "quant.execution_grants",
+            "quant.evidence_artifacts",
+        ] {
+            assert!(
+                sqlx::query(&format!("SELECT *FROM {forbidden} LIMIT 1"))
+                    .fetch_optional(registry.pool())
+                    .await
+                    .is_err(),
+                "base relation readable by web: {forbidden}"
+            );
+        }
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let task =
+            tokio::spawn(async move { axum::serve(listener, router(service)).await.unwrap() });
+        let client = reqwest::Client::builder()
+            .no_proxy()
+            .timeout(std::time::Duration::from_secs(10))
+            .build()
+            .unwrap();
+        let base = format!("http://{address}");
+        let page = client.get(format!("{base}/program")).send().await.unwrap();
+        assert_eq!(page.status(), 200);
+        assert_eq!(page.headers()["cache-control"], "no-store");
+        assert!(page.headers()["content-security-policy"]
+            .to_str()
+            .unwrap()
+            .contains("default-src 'none'"));
+        assert!(page.text().await.unwrap().contains("Model budget ceilings"));
+        let json: Value = client
+            .get(format!("{base}/api/program"))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(json["schema"], "program-operating-metadata/1");
+        assert_eq!(json["sections"].as_object().unwrap().len(), 11);
+        for section in PROGRAM_SECTIONS {
+            assert_eq!(
+                client
+                    .get(format!("{base}/program/{}", section.slug))
+                    .send()
+                    .await
+                    .unwrap()
+                    .status(),
+                200
+            );
+            assert_eq!(
+                client
+                    .get(format!("{base}/api/program/{}", section.slug))
+                    .send()
+                    .await
+                    .unwrap()
+                    .status(),
+                200
+            );
+        }
+        assert_eq!(
+            client
+                .get(format!("{base}/api/program/sources"))
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            404
+        );
+        assert_eq!(
+            client
+                .post(format!("{base}/program/campaigns"))
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            405
+        );
+        assert_eq!(
+            client
+                .get(format!("{base}/api/program"))
+                .header("host", "attacker.invalid")
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            403
+        );
+        task.abort();
+        let _ = task.await;
+        std::fs::remove_dir_all(root).unwrap();
     }
     #[test]
     fn portfolio_identity_is_a_single_safe_path_segment_and_money_is_exact() {

@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""Finite offline engine-fit evidence; never installs or starts a foreign engine."""
+import argparse
+import datetime
+import hashlib
+import importlib.metadata
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parent.parent
+FIXTURES = (
+    "ledger::tests::golden",
+    "ledger::tests::split_basis_idempotency_tamper",
+    "simulation::tests::no_same_close_and_replay",
+    "simulation::tests::future_price_cannot_change_earlier_decision",
+    "simulation::action_tests::split_preserves_exact_basis_and_nav_then_requires_fresh_observations",
+    "simulation::action_tests::ex_entitlement_survives_sale_and_payment_is_not_early",
+)
+SOURCES = (
+    "Cargo.lock", "crates/quant-core/Cargo.toml",
+    "crates/quant-core/src/ledger.rs", "crates/quant-core/src/simulation.rs",
+    "crates/quant-core/src/strategy.rs", "crates/quant-core/src/risk.rs",
+    "crates/quant-core/src/data.rs", "crates/quant-core/src/identity.rs",
+    "crates/quant-core/src/actions.rs",
+)
+
+
+def sha(path):
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def distribution(name):
+    try:
+        return {"installed": True, "version": importlib.metadata.version(name)}
+    except importlib.metadata.PackageNotFoundError:
+        return {"installed": False, "reason": "distribution absent from current Python environment"}
+
+
+def test_binary(requested):
+    base = (ROOT / "target/debug/deps").resolve()
+    if requested:
+        candidates = [Path(requested).resolve()]
+    else:
+        candidates = sorted(base.glob("quant_core-*"), key=lambda p: p.stat().st_mtime_ns, reverse=True)
+    for p in candidates:
+        if (p.parent.resolve() == base and re.fullmatch(r"quant_core-[0-9a-f]+", p.name)
+                and p.is_file() and not p.is_symlink() and os.access(p, os.X_OK)
+                and p.stat().st_size <= 512 * 1024 * 1024):
+            return p
+    return None
+
+
+def run_fixtures(binary):
+    if binary is None:
+        return {"status": "UNRUN", "reason": "no existing quant-core test executable; build through scripts/test first"}
+    # No shell, credentials, database URL, provider switches, proxies, or user HOME.
+    with tempfile.TemporaryDirectory(prefix="kerrco-engine-fit-") as work:
+        env = {"PATH": "/usr/bin:/bin", "HOME": work, "LANG": "C", "TZ": "UTC"}
+        listing = subprocess.run([str(binary), "--list", "--format", "terse"], cwd=ROOT,
+                                 env=env, text=True, capture_output=True, timeout=10)
+        available = {line.removesuffix(": test") for line in listing.stdout.splitlines()
+                     if line.endswith(": test")}
+        missing = [name for name in FIXTURES if name not in available]
+        if listing.returncode or missing:
+            return {"status": "FAIL", "reason": "compiled executable lacks required exact fixtures", "missing": missing}
+        tests = []
+        for name in FIXTURES:
+            p = subprocess.run([str(binary), "--exact", name, "--nocapture", "--test-threads=1"],
+                               cwd=ROOT, env=env, text=True, capture_output=True, timeout=10)
+            passed = p.returncode == 0 and "1 passed; 0 failed" in p.stdout
+            tests.append({"name": name, "status": "PASS" if passed else "FAIL",
+                          "exit_code": p.returncode, "stdout": p.stdout[-4096:], "stderr": p.stderr[-4096:]})
+        source_hashes = {name: sha(ROOT / name) for name in SOURCES if (ROOT / name).is_file()}
+        source_newer = [name for name in source_hashes
+                        if (ROOT / name).stat().st_mtime_ns > binary.stat().st_mtime_ns]
+        return {"status": "PASS" if all(t["status"] == "PASS" for t in tests) else "FAIL",
+                "scope": "existing compiled custom kernel fixtures only",
+                "binary": str(binary.relative_to(ROOT)), "binary_sha256": sha(binary),
+                "source_hashes_at_receipt": source_hashes,
+                "sources_newer_than_binary": source_newer,
+                "current_source_build_proven": False,
+                "build_provenance_limitation": "direct execution binds the binary digest; the separate canonical build receipt must bind source to executable",
+                "tests": tests}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--test-binary", help="existing target/debug/deps/quant_core-HEX executable; newest is selected otherwise")
+    parser.add_argument("--output", type=Path, help="new JSON receipt path; existing files are never replaced")
+    args = parser.parse_args()
+    tools = {name: shutil.which(name) for name in ("lean", "dotnet", "nautilus")}
+    packages = {name: distribution(name) for name in ("lean", "nautilus_trader")}
+    lean_missing = [name for name in ("lean", "dotnet") if tools[name] is None]
+    lean_reason = ("missing executables: " + ", ".join(lean_missing) + "; " if lean_missing else "")
+    lean_reason += "no pinned local LEAN engine and fixture translator were supplied; no engine/container download or account login attempted"
+    nautilus_reason = ("nautilus_trader distribution absent; " if not packages["nautilus_trader"]["installed"] else "")
+    nautilus_reason += "no pinned Nautilus build and fixture translator were supplied; no package/toolchain download attempted"
+    try:
+        custom = run_fixtures(test_binary(args.test_binary))
+    except (OSError, subprocess.TimeoutExpired) as e:
+        custom = {"status": "FAIL", "reason": type(e).__name__ + "; bounded fixture process did not complete"}
+    receipt = {
+        "schema": "bounded-engine-fit-receipt/1",
+        "recorded_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "inspection_scope": "PATH and current Python distribution metadata only; no exhaustive filesystem or container-daemon inventory",
+        "python": sys.version.split()[0], "tools": tools, "python_distributions": packages,
+        "custom": custom,
+        "lean": {"status": "UNRUN", "reason": lean_reason},
+        "nautilus": {"status": "UNRUN", "reason": nautilus_reason},
+        "comparative_execution_complete": False, "framework_parity_measured": False,
+        "fit_decision": "retain bounded custom MVP; full engine adoption decision pending comparative fixture execution",
+        "qualified": False, "live_eligible": False,
+        "provider_calls": 0, "framework_downloads": 0,
+    }
+    data = json.dumps(receipt, indent=2, sort_keys=True) + "\n"
+    if args.output:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        with args.output.open("x") as f:
+            f.write(data)
+    print(data, end="")
+    return 0 if custom["status"] == "PASS" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

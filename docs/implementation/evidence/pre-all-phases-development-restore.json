@@ -1,0 +1,8 @@
+{
+  "accepted_results_verified": 5,
+  "datasets_verified": 1,
+  "live_enabled": false,
+  "passed": true,
+  "registry_sha256": "1b2ae070a4db013de7c447e873daad88dba7b6c01bffbfb707bb11c8eb6143e3",
+  "schema": "restore-proof/1"
+}

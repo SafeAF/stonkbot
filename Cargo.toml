@@ -10,7 +10,7 @@ rust-version = "1.89"
 [workspace.dependencies]
 anyhow = "=1.0.98"
 serde = { version = "=1.0.228", features = ["derive"] }
-serde_json = "=1.0.142"
+serde_json = { version = "=1.0.142", features = ["float_roundtrip"] }
 sha2 = "=0.10.9"
 hex = "=0.4.3"
 tokio = { version = "=1.47.1", features = ["rt-multi-thread", "macros", "net", "signal", "time", "process"] }

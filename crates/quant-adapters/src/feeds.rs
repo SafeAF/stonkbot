@@ -203,6 +203,14 @@ pub struct Credentials {
     secret: Option<String>,
 }
 impl Credentials {
+    pub(crate) fn alpaca_pair(&self) -> Result<(&str, &str)> {
+        Ok((
+            &self.key,
+            self.secret.as_deref().ok_or_else(|| {
+                anyhow!("Alpaca requires two configured credentials; values suppressed")
+            })?,
+        ))
+    }
     pub fn alpaca(key: String, secret: String) -> Result<Self> {
         validate_secret(&key)?;
         validate_secret(&secret)?;

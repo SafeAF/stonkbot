@@ -1,0 +1,31 @@
+{
+  "actual_transport": false,
+  "additional_provider_requests": 0,
+  "ai_use_permitted": false,
+  "availability_basis": "capture_only",
+  "binary_sha256": "6cd2f5c2261a99d2e31ea717da870db42498d7f4cb76385883df4c83d21a04e2",
+  "canonical_receipt": "docs/implementation/evidence/v4-20261202T034248Z/RECEIPT.json",
+  "capture_time_basis": "operator_declared_local_import_linked_to_retained_native_capture",
+  "live_eligible": false,
+  "missing_records": 1,
+  "original_capture_artifact": "9d418512d2703b917948fdc4a552ec851531ba5823818bde7ed190db51ad4082",
+  "original_captured_at": 1796182516,
+  "original_failed_normalization_retained": true,
+  "original_failure_stderr_sha256": "86b94aaf9ba9cbfa51f1189f41f5e574e71cd217b72522daf026f39753d63c62",
+  "original_raw_hash": "dfe121d8f0fcd8e3ab0f6f349c25a83eedc2b696c6fdc6ba5bd8bd1f4333d01d",
+  "original_request_file_sha256": "9378ace89e2711ded9b1b8fd42bf335299be465c140140f18caefbfc1b2e676e",
+  "original_request_id": "8f586fd59353ca10c4c75f81e58c8d5f8d1e5cbb3fc3b7922fc134152caea2fa",
+  "passed": true,
+  "proof_object_hash": "794b98f7443bd110adc02dda000d3de4e913c2c004c39dc34600ff6eb86bcfbe",
+  "records": 12,
+  "recovered_dataset_artifact": "431d447d617041b44538b0921f469ee7026b2c88fab68d228633d12300962c26",
+  "recovered_dataset_id": "6f832475fc516ec8ea6cdda53971cd621251396b843869ccfbbb31f23c8d9f8b",
+  "recovered_object_hash": "34623c922ce2b6cca4f72347893fd2395bc5eac47a0f2cfb7b4290fb25b5f9ee",
+  "schema": "retained-source-normalization-recovery/1",
+  "scientific_acceptance": false,
+  "source_request_history": {
+    "count": 1,
+    "sha256": "6e5fc8921c428ecea3699600b3d6f63fa3a75df1a2a28b2d10466b858e728a0d"
+  },
+  "source_request_history_unchanged": true
+}

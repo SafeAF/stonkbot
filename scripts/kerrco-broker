@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+"""Protected Alpaca PAPER operations; no configurable endpoint or live route.
+
+Credentials are imported through the literal-only parser shared with ingestion.
+No shell startup file is sourced and no secret is placed in an argument.
+"""
+import argparse
+import importlib.machinery
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import resource
+import selectors
+import subprocess
+import sys
+import time
+
+ROOT=Path(__file__).resolve().parent.parent
+_loader=importlib.machinery.SourceFileLoader("kerrco_alpaca_literals",str(ROOT/"scripts/kerrco-alpaca"))
+_spec=importlib.util.spec_from_loader(_loader.name,_loader)
+literal=importlib.util.module_from_spec(_spec)
+_loader.exec_module(literal)
+SafeError=literal.SafeError
+
+
+def identifier(value,label,maximum=64):
+    if not value or len(value)>maximum or not re.fullmatch(r"[A-Za-z0-9_.:-]+",value):
+        raise SafeError("Invalid "+label)
+    return value
+
+
+def lane_id(value):
+    if not re.fullmatch(r"[0-9a-f]{64}",value):
+        raise SafeError("Lane identity must be an exact digest")
+    return value
+
+
+def command_line(args):
+    if args.operation=="read":
+        native=["execution","broker-read",args.read_operation]
+        if args.read_operation=="asset":
+            if not re.fullmatch(r"[A-Z][A-Z.\-]{0,15}",args.symbol):
+                raise SafeError("Invalid equity symbol")
+            native.append(args.symbol)
+        elif args.read_operation=="order":
+            native.append(identifier(args.client_order_id,"client order ID",128))
+        elif args.read_operation=="fills":
+            for value in (args.after,args.until):
+                if len(value)>64 or not re.fullmatch(r"[0-9TZ:.+\-]+",value):
+                    raise SafeError("Invalid bounded historical fill interval")
+            native.extend((args.after,args.until))
+            if args.page_token:
+                native.extend(("--page-token",identifier(args.page_token,"fill cursor",128)))
+        return native
+    lane=lane_id(args.lane)
+    identifier(args.event_id,"event identity",64)
+    identifier(args.account,"paper account",128)
+    if not 0<=args.expected_version<20000:
+        raise SafeError("Expected lane version is outside its finite bound")
+    native=["execution",args.operation,lane]
+    if args.operation=="poll-fills":
+        for value in (args.after,args.until):
+            if len(value)>64 or not re.fullmatch(r"[0-9TZ:.+\-]+",value):
+                raise SafeError("Invalid bounded historical fill interval")
+        if not re.fullmatch(r"/inbox/[A-Za-z0-9_\-]+\.json",args.marks):
+            raise SafeError("Marks must name a staged JSON file in the broker inbox")
+        if not re.fullmatch(r"0|[1-9][0-9]{0,37}",args.fee_micros):
+            raise SafeError("Fee must be an exact nonnegative integer micros string")
+        native.extend((args.after,args.until,args.marks,"--fee-micros",args.fee_micros))
+        for flag,value in (("--page-token",args.page_token),("--resolve-client-order-id",args.resolve_client_order_id)):
+            if value:
+                native.extend((flag,identifier(value,"historical cursor or original client identity",128)))
+        native.extend(("--confirm-account",args.account,"--expected-version",str(args.expected_version),"--event-id",args.event_id))
+        return native
+    if args.operation in ("send","cancel"):
+        native.append(identifier(args.client_order_id,"client order ID",128))
+        if not args.enable_paper_orders:
+            raise SafeError("Paper orders require the explicit enable flag and exact account")
+        native.append("--enable-paper-orders")
+    else:
+        if not args.enable_paper_trading:
+            raise SafeError("Paper activation requires the explicit enable flag and exact account")
+        native.append("--enable-paper-trading")
+    native.extend(("--confirm-account",args.account,"--expected-version",str(args.expected_version),"--event-id",args.event_id,"--at",str(int(time.time()))))
+    return native
+
+
+def dispatch(native,secrets,timeout):
+    argv=[str(ROOT/"scripts/kerrco-protected"),"broker",*native]
+    try:
+        child=subprocess.Popen(argv,env=literal.clean_environment(secrets),stdin=subprocess.DEVNULL,
+                               stdout=subprocess.PIPE,stderr=subprocess.PIPE,close_fds=True,start_new_session=True)
+    except OSError:
+        raise SafeError("Cannot start the protected paper broker wrapper") from None
+    selector=selectors.DefaultSelector()
+    output={child.stdout:bytearray(),child.stderr:bytearray()}
+    for pipe in output:
+        selector.register(pipe,selectors.EVENT_READ)
+    deadline=time.monotonic()+timeout
+    try:
+        while selector.get_map():
+            if time.monotonic()>=deadline:
+                literal.stop_child(child)
+                raise SafeError("Broker wall-clock bound reached; reconcile durable order identities before resuming")
+            for key,_ in selector.select(timeout=min(0.2,max(0,deadline-time.monotonic()))):
+                chunk=os.read(key.fileobj.fileno(),65536)
+                if not chunk:
+                    selector.unregister(key.fileobj)
+                    continue
+                output[key.fileobj].extend(chunk)
+                if sum(map(len,output.values()))>literal.MAX_OUTPUT:
+                    literal.stop_child(child)
+                    raise SafeError("Broker output exceeded its finite bound; reconcile before resuming")
+        code=child.wait(timeout=max(0.01,deadline-time.monotonic()))
+        sys.stdout.write(literal.redact(output[child.stdout],secrets))
+        sys.stderr.write(literal.redact(output[child.stderr],secrets))
+        return code
+    except (KeyboardInterrupt,subprocess.TimeoutExpired):
+        literal.stop_child(child)
+        raise SafeError("Broker interrupted; do not resend an unresolved order") from None
+    finally:
+        selector.close()
+        child.stdout.close()
+        child.stderr.close()
+
+
+def main(argv=None):
+    try:
+        resource.setrlimit(resource.RLIMIT_CORE,(0,0))
+    except (OSError,ValueError):
+        raise SafeError("Cannot disable credential-process core dumps") from None
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--credentials-file",type=Path,default=Path.home()/".bashrc")
+    parser.add_argument("--timeout-seconds",type=int,default=120)
+    sub=parser.add_subparsers(dest="operation",required=True)
+    sub.add_parser("check")
+    read=sub.add_parser("read").add_subparsers(dest="read_operation",required=True)
+    read.add_parser("account")
+    read.add_parser("snapshot")
+    read.add_parser("asset").add_argument("symbol")
+    read.add_parser("order").add_argument("client_order_id")
+    fills=read.add_parser("fills")
+    fills.add_argument("after")
+    fills.add_argument("until")
+    fills.add_argument("--page-token")
+    poll=sub.add_parser("poll-fills")
+    poll.add_argument("lane")
+    poll.add_argument("after")
+    poll.add_argument("until")
+    poll.add_argument("marks")
+    poll.add_argument("--fee-micros",required=True)
+    poll.add_argument("--page-token")
+    poll.add_argument("--resolve-client-order-id")
+    poll.add_argument("--expected-version",type=int,required=True)
+    poll.add_argument("--event-id",required=True)
+    poll.add_argument("--account",required=True)
+    for operation in ("activate","send","cancel"):
+        p=sub.add_parser(operation)
+        p.add_argument("lane")
+        if operation!="activate":
+            p.add_argument("client_order_id")
+            p.add_argument("--enable-paper-orders",action="store_true")
+        else:
+            p.add_argument("--enable-paper-trading",action="store_true")
+        p.add_argument("--expected-version",type=int,required=True)
+        p.add_argument("--event-id",required=True)
+        p.add_argument("--account",required=True)
+    args=parser.parse_args(argv)
+    if not 1<=args.timeout_seconds<=1200:
+        raise SafeError("Broker timeout must be between 1 and 1200 seconds")
+    native=None if args.operation=="check" else command_line(args)
+    secrets=literal.credentials(args.credentials_file,os.environ)
+    if args.operation=="check":
+        print(json.dumps({"credentials":"configured","literal_only":True,"provider_requests":0,"orders_submitted":0}))
+        return 0
+    return dispatch(native,secrets,args.timeout_seconds)
+
+
+if __name__=="__main__":
+    try:
+        raise SystemExit(main())
+    except SafeError as error:
+        print("kerrco-broker: "+str(error),file=sys.stderr)
+        raise SystemExit(2)

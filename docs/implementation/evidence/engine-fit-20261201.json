@@ -1,0 +1,100 @@
+{
+  "comparative_execution_complete": false,
+  "custom": {
+    "binary": "target/debug/deps/quant_core-6674855b72468bff",
+    "binary_sha256": "e645e66738c4f5c2609d1603e45c7fe813ec4d7b68ce5b7e69b8c9deb3963f7f",
+    "build_provenance_limitation": "direct execution binds the binary digest; the separate canonical build receipt must bind source to executable",
+    "current_source_build_proven": false,
+    "scope": "existing compiled custom kernel fixtures only",
+    "source_hashes_at_receipt": {
+      "Cargo.lock": "bf45cc47c087f96655a5ba0d19febefe1a31d256d47f6ca3b2e4cd5e18cc54f4",
+      "crates/quant-core/Cargo.toml": "2969ae44bdfefdc10f1be5e3a6d04893e027321eb40de2daa40b1a3760d4dd42",
+      "crates/quant-core/src/actions.rs": "ee2a406dd823a1eeb351327a2c3284363c21f5f09472442121f95199ca12c269",
+      "crates/quant-core/src/data.rs": "4db3f324dac6a012668e32e3d9e0a648d362e649ba92514d4351101a54ff6617",
+      "crates/quant-core/src/identity.rs": "2852ee0bbd9f8cf4855bf512cd7e332417edb01710b49497133bf733c9317918",
+      "crates/quant-core/src/ledger.rs": "6436a16ca59e087607ab41c14c5c27d972110630e06e64eb574a38214026d8e1",
+      "crates/quant-core/src/risk.rs": "369cfae4861fbffc6fbc4d695160af9b13320a8b6d9212dd6330a469569a5e91",
+      "crates/quant-core/src/simulation.rs": "651e8910a87c6167ccf29713452ae79a27f613c51582e2b0ffbbc5fa6f4cb59d",
+      "crates/quant-core/src/strategy.rs": "0a9e066695d4d4d42ac6686ea5047fe26bf21d3dd34ab36f77ebcc6151a21e2f"
+    },
+    "sources_newer_than_binary": [],
+    "status": "PASS",
+    "tests": [
+      {
+        "exit_code": 0,
+        "name": "ledger::tests::golden",
+        "status": "PASS",
+        "stderr": "",
+        "stdout": "\nrunning 1 test\ntest ledger::tests::golden ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 76 filtered out; finished in 0.00s\n\n"
+      },
+      {
+        "exit_code": 0,
+        "name": "ledger::tests::split_basis_idempotency_tamper",
+        "status": "PASS",
+        "stderr": "",
+        "stdout": "\nrunning 1 test\ntest ledger::tests::split_basis_idempotency_tamper ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 76 filtered out; finished in 0.00s\n\n"
+      },
+      {
+        "exit_code": 0,
+        "name": "simulation::tests::no_same_close_and_replay",
+        "status": "PASS",
+        "stderr": "",
+        "stdout": "\nrunning 1 test\ntest simulation::tests::no_same_close_and_replay ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 76 filtered out; finished in 0.00s\n\n"
+      },
+      {
+        "exit_code": 0,
+        "name": "simulation::tests::future_price_cannot_change_earlier_decision",
+        "status": "PASS",
+        "stderr": "",
+        "stdout": "\nrunning 1 test\ntest simulation::tests::future_price_cannot_change_earlier_decision ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 76 filtered out; finished in 0.00s\n\n"
+      },
+      {
+        "exit_code": 0,
+        "name": "simulation::action_tests::split_preserves_exact_basis_and_nav_then_requires_fresh_observations",
+        "status": "PASS",
+        "stderr": "",
+        "stdout": "\nrunning 1 test\ntest simulation::action_tests::split_preserves_exact_basis_and_nav_then_requires_fresh_observations ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 76 filtered out; finished in 0.00s\n\n"
+      },
+      {
+        "exit_code": 0,
+        "name": "simulation::action_tests::ex_entitlement_survives_sale_and_payment_is_not_early",
+        "status": "PASS",
+        "stderr": "",
+        "stdout": "\nrunning 1 test\ntest simulation::action_tests::ex_entitlement_survives_sale_and_payment_is_not_early ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 76 filtered out; finished in 0.00s\n\n"
+      }
+    ]
+  },
+  "fit_decision": "retain bounded custom MVP; full engine adoption decision pending comparative fixture execution",
+  "framework_downloads": 0,
+  "framework_parity_measured": false,
+  "inspection_scope": "PATH and current Python distribution metadata only; no exhaustive filesystem or container-daemon inventory",
+  "lean": {
+    "reason": "missing executables: lean, dotnet; no pinned local LEAN engine and fixture translator were supplied; no engine/container download or account login attempted",
+    "status": "UNRUN"
+  },
+  "live_eligible": false,
+  "nautilus": {
+    "reason": "nautilus_trader distribution absent; no pinned Nautilus build and fixture translator were supplied; no package/toolchain download attempted",
+    "status": "UNRUN"
+  },
+  "provider_calls": 0,
+  "python": "3.11.2",
+  "python_distributions": {
+    "lean": {
+      "installed": false,
+      "reason": "distribution absent from current Python environment"
+    },
+    "nautilus_trader": {
+      "installed": false,
+      "reason": "distribution absent from current Python environment"
+    }
+  },
+  "qualified": false,
+  "recorded_at": "2026-12-02T02:40:37.781555+00:00",
+  "schema": "bounded-engine-fit-receipt/1",
+  "tools": {
+    "dotnet": null,
+    "lean": null,
+    "nautilus": null
+  }
+}

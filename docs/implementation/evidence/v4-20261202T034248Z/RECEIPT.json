@@ -1,0 +1,26 @@
+{
+  "binary_sha256": "6cd2f5c2261a99d2e31ea717da870db42498d7f4cb76385883df4c83d21a04e2",
+  "command": "bash scripts/test",
+  "elapsed_seconds": 191.324,
+  "ended_at": "2026-12-02T03:46:00.077140+00:00",
+  "exit_code": 0,
+  "final_source_sha256": "987516f4e12b03bf398601468e44356fb653cc210c7f7129b0eb442d5020feab",
+  "live_capital_authorization": false,
+  "log_sha256": "3d0d8418e498199ca56732393cc8ee2288e98b3b1469341dc754574193592f39",
+  "passed": true,
+  "predecessor": "77d7d4c809833669e17c96572fa6c5e440b43f51",
+  "provider_keys_forwarded": false,
+  "schema": "all-phase-canonical-receipt/1",
+  "scientific_acceptance": false,
+  "source_sha256": "987516f4e12b03bf398601468e44356fb653cc210c7f7129b0eb442d5020feab",
+  "source_unchanged": true,
+  "started_at": "2026-12-02T03:42:48.753385+00:00",
+  "toolchain": {
+    "bubblewrap": "bubblewrap 0.8.0",
+    "cargo": "cargo 1.89.0 (c24e10642 2025-06-23)",
+    "openssl": "OpenSSL 3.0.22 25 Aug 2026 (Library: OpenSSL 3.0.22 25 Aug 2026)",
+    "postgresql": "psql (PostgreSQL) 15.19 (Debian 15.19-0+deb12u1)",
+    "python": "Python 3.11.2",
+    "rustc": "rustc 1.89.0 (29483883e 2025-08-04)\nbinary: rustc\ncommit-hash: 29483883eed69d5fb4db01964cdf2af4d86e9cb2\ncommit-date: 2025-08-04\nhost: x86_64-unknown-linux-gnu\nrelease: 1.89.0\nLLVM version: 20.1.7"
+  }
+}

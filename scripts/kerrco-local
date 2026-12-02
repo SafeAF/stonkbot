@@ -30,7 +30,15 @@ fsync = on
 synchronous_commit = on
 CONFIG
  fi
- if ! "$PGBIN/pg_ctl" -D "$PGDATA" status >/dev/null 2>&1; then "$PGBIN/pg_ctl" -D "$PGDATA" -l "$BASE/postgres.log" -w start; fi
+ if ! "$PGBIN/pg_ctl" -D "$PGDATA" status >/dev/null 2>&1; then
+  # A PID namespace can hide a running host server. Never let a duplicate
+  # postmaster replace its lock/socket files merely because kill(0) fails.
+  if [[ -e "$PGDATA/postmaster.pid" ]]; then
+   echo 'PostgreSQL lock exists but its process is not visible; use the host runtime to verify it before starting' >&2
+   exit 1
+  fi
+  "$PGBIN/pg_ctl" -D "$PGDATA" -l "$BASE/postgres.log" -w start
+ fi
  if ! psql "$KERRCO_DATABASE_URL" -X -Atqc 'SELECT current_database()' >/dev/null 2>&1; then createdb -h "$SOCKET" -U kerrco_admin "$DB"; fi
 }
 run() {

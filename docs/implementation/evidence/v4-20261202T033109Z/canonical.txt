@@ -1,0 +1,446 @@
+    Checking quant-adapters v0.1.0 (/home/sam/source/stonkbot/crates/quant-adapters)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 9.19s
+   Compiling quant-core v0.1.0 (/home/sam/source/stonkbot/crates/quant-core)
+   Compiling quant-app v0.1.0 (/home/sam/source/stonkbot/crates/quant-app)
+   Compiling quant-adapters v0.1.0 (/home/sam/source/stonkbot/crates/quant-adapters)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 20.24s
+     Running unittests src/main.rs (target/debug/deps/kerrco-329db15dfb4203a6)
+
+running 58 tests
+test actions::tests::postgres_action_review_authority_frozen_replay_and_job_receipts ... ignored, requires disposable KERRCO_TEST_DATABASE_URL and migration 12; synthetic data only
+test alpaca_broker::tests::live_credentials_have_no_paper_alias_fallback ... ok
+test actions::tests::pay_date_is_conservatively_end_of_local_day_and_respects_dst ... ok
+test actions::tests::preserves_decimal_lexemes_and_rejects_sub_micro_rounding ... ok
+test alpaca_broker::tests::exact_health_snapshot_refuses_fractional_short_and_missing_authority_flags ... ok
+test actions::tests::actual_ex_date_drives_exact_split_not_process_date ... ok
+test actions::tests::outside_effective_scope_is_retained_and_unsupported_cannot_be_overridden ... ok
+test actions::tests::changed_and_partial_split_identifiers_block ... ok
+test action_service::tests::action_contract_refuses_unrelated_or_qualified_inputs ... ok
+test actions::tests::empty_snapshot_does_not_supply_complete_coverage_claim ... ok
+test actions::tests::conflicting_provider_id_and_wrong_symbol_block ... ok
+test credentials::tests::accepts_each_explicit_alias_and_matching_aliases ... ok
+test actions::tests::dividend_retains_exact_amount_and_actual_payment_date ... ok
+test alpaca_broker::tests::quantity_precision_never_uses_binary_floating_point ... ok
+test actions::tests::unsupported_due_bill_foreign_currency_and_action_groups_block ... ok
+test external_sources::tests::deliberate_capture_windows_and_bls_agent_do_not_invent_contacts ... ok
+test external_sources::tests::source_identity_and_budget_fail_closed ... ok
+test external_sources::tests::corrected_source_is_capture_only ... ok
+test credentials::tests::conflicting_aliases_fail_without_exposing_either_value ... ok
+test feeds::tests::postgres_offline_acquisition_resume_raw_receipts_and_quotas ... ignored, requires a disposable KERRCO_TEST_DATABASE_URL and migration 5
+test feeds::tests::exact_decimal_and_volume_conversion ... ok
+test feeds::tests::duplicate_json_and_foreign_symbols_are_rejected ... ok
+test feeds::tests::postgres_offline_global_provider_quota_survives_new_identity_and_direct_reset ... ignored, requires disposable KERRCO_TEST_DATABASE_URL, ingestion role and migration 10
+test feeds::tests::calendar_dst_early_close_and_entitlement_bounds ... ok
+test feeds::tests::aggregate_volume_must_fit_the_persisted_parquet_bound ... ok
+test alpaca_broker::tests::live_scope_denies_missing_mismatched_expired_or_revoked_authority_before_transport ... ok
+test feeds::tests::endpoints_cannot_be_redirected_by_provider_page ... ok
+test feeds::tests::postgres_offline_stale_feed_worker_cannot_checkpoint_or_complete ... ignored, requires a disposable KERRCO_TEST_DATABASE_URL and migration 5
+test feeds::tests::reflected_credentials_are_discarded_without_values_in_error ... ok
+test feeds::tests::request_boundaries_follow_new_york_dst_and_raw_adjustment ... ok
+test feeds::tests::original_raw_price_precision_is_checked_before_floating_conversion ... ok
+test model_adapters::tests::license_expiry_ai_denial_and_input_budget_stop_before_transport ... ok
+test orchestration_cli::research_cycle::tests::postgres_research_cycle_preregisters_reuses_and_retains_safe_synthesis ... ignored, requires dedicated kerrco_quant_test PostgreSQL
+test model_adapters::tests::refusal_incomplete_and_tool_calls_are_rejected ... ok
+test model_adapters::tests::schema_does_not_grant_tools_or_authority ... ok
+test feeds::tests::raw_volume_and_massive_time_are_exact_integral_lexemes ... ok
+test orchestration_cli::tests::postgres_ai_sources_require_operator_evidence_and_irreversible_current_approval ... ignored, requires dedicated kerrco_quant_test PostgreSQL with migrations0023/0025 and roles
+test orchestration_cli::tests::postgres_campaign_executes_frozen_trials_deduplicates_and_fences_cancel ... ignored, requires dedicated kerrco_quant_test PostgreSQL
+test feeds::tests::complete_regular_session_resampling_does_not_fill_missing_bars ... ok
+test action_service::tests::frozen_definition_binds_review_coverage_model_and_build ... ok
+test orchestration_cli::research_cycle::tests::confirmation_must_bind_derived_program_and_exact_candidates ... ok
+test store::tests::strict_duplicates ... ok
+test model_adapters::tests::fixture_is_grounded_and_cannot_invent_sources_spans_or_tools ... ok
+test validation_cli::tests::private_payload_accepts_bars_and_specs_only ... ok
+test web::tests::host_policy_requires_exact_loopback_authority_and_valid_port ... ok
+test web::tests::hostile_text_is_escaped ... ok
+test orchestration_cli::research_cycle::tests::finite_template_freezes_baseline_and_every_variant_before_outcomes ... ok
+test alpaca_broker::tests::finite_fake_poll_recovers_unknown_exact_fill_and_replay_never_debits_twice ... ok
+test model_adapters::tests::loopback_does_not_implicitly_authorize_cloud_models ... ok
+test web::tests::postgres_program_web_uses_safe_views_and_read_only_actual_role ... ignored, requires dedicated kerrco_quant_test with current migrations and local roles
+test web::tests::portfolio_identity_is_a_single_safe_path_segment_and_money_is_exact ... ok
+test web::tests::program_sections_are_allowlisted_and_hostile_metadata_is_escaped ... ok
+test validation_cli::tests::hourly_closing_stubs_cannot_be_claimed_as_hourly_samples ... ok
+test alpaca_broker::tests::native_preflight_blocked_inactive_cash_or_open_order_mismatch_prevents_dispatch ... ok
+test orchestration_cli::tests::store_scan_denies_symlinks ... ok
+test alpaca_broker::tests::expired_dispatch_and_cleanup_post_are_denied_before_any_http_send ... ok
+test store::tests::checksum_and_backup ... ok
+test execution_cli::tests::actual_detached_ed25519_accepts_exact_message_and_rejects_mutation ... ok
+
+test result: ok. 50 passed; 0 failed; 8 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+     Running unittests src/lib.rs (target/debug/deps/quant_app-4a7d2873ed02347d)
+
+running 7 tests
+test catalog::tests::postgres_catalog_identity_and_independent_gate_authority ... ignored, requires dedicated KERRCO_TEST_DATABASE_URL
+test evidence::tests::postgres_calibration_freeze_seed_reuse_and_irreversible_run_debit ... ignored, requires dedicated KERRCO_TEST_DATABASE_URL and migration 0015
+test evidence::tests::postgres_evidence_immutability_prospective_cas_and_budget ... ignored, requires dedicated KERRCO_TEST_DATABASE_URL and migration 0015
+test execution::tests::postgres_execution_atomic_portfolio_fences_dedup_and_immutable_history ... ignored, requires dedicated KERRCO_TEST_DATABASE_URL and migrations 0014/0016
+test portfolio::tests::postgres_portfolio_cas_idempotence_immutable_replay ... ignored, requires dedicated KERRCO_TEST_DATABASE_URL and migration 0007
+test execution::tests::signed_and_database_acceptance_expiries_bound_dispatch_deadline ... ok
+test execution::tests::typed_acceptance_objects_cannot_escape_the_exact_canonical_closure ... ok
+
+test result: ok. 2 passed; 0 failed; 5 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/confirmation_postgres.rs (target/debug/deps/confirmation_postgres-5daf03780095116b)
+
+running 1 test
+test protected_disclosure_identity_alias_crash_cancellation_and_report_fences ... ignored, requires administrative KERRCO_TEST_DATABASE_URL in dedicated disposable test database
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/postgres.rs (target/debug/deps/postgres-fbf971235555e618)
+
+running 2 tests
+test expired_job_recovery_and_commit_expiry_are_atomic ... ignored, requires dedicated local PostgreSQL
+test postgres_transactions_fences_immutability_and_budgets ... ignored, requires KERRCO_TEST_DATABASE_URL naming a dedicated kerrco_ database
+
+test result: ok. 0 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/quant_core-b028b1a436eb3f0e)
+
+running 78 tests
+test calendar::tests::ingestion_and_historical_publication_have_distinct_authority ... ok
+test calibration::tests::exact_binomial_reference ... ok
+test catalog::tests::economic_exposure_requires_consistent_dated_evidence ... ok
+test catalog::tests::futures_metadata_cannot_be_mistaken_for_cash_shares ... ok
+test catalog::tests::ticker_changes_require_dated_identity_and_actual_knowledge ... ok
+test catalog::tests::ticker_reuse_overlap_and_economic_identity_mutation_fail ... ok
+test calibration::tests::overlap_and_budget_fail_before_execution ... ok
+test calendar::tests::explicit_dst_weekend_and_early_close_grid ... ok
+test data::tests::dates ... ok
+test data::tests::lookahead_bar_rejected ... ok
+test data::tests::equivalent_decimal_duplicates_are_deduplicated ... ok
+test confirmation::tests::invalid_alignment_and_degenerate_samples_cannot_qualify ... ok
+test features::tests::excludes_equal_availability_and_checks_gaps ... ok
+test features::tests::weighted_typical_price_rounds_once_at_the_final_micro_unit ... ok
+test execution::tests::limits_capital_and_symbols_fail_atomically ... ok
+test execution::tests::frozen_looks_never_confer_qualification ... ok
+test execution::tests::detached_grant_binding_revocation_and_expiry ... ok
+test ledger::tests::fifo_and_atomic_errors ... ok
+test ledger::tests::ex_date_receivable_survives_sale_without_funding_purchases ... ok
+test ledger::tests::exact_decimal_bounds ... ok
+test identity::tests::canonical_key_order_and_domains ... ok
+test ledger::tests::zero_entitlement_is_durable_and_split_preserves_monetary_claim ... ok
+test ledger::tests::golden ... ok
+test confirmation::tests::calibration_for_another_or_unidentified_program_cannot_qualify ... ok
+test confirmation::tests::strong_signal_without_reviewed_calibration_stays_inconclusive ... ok
+test execution::tests::unknown_leveraged_inverse_future_or_stale_metadata_cannot_enter_cash_lane ... ok
+test ledger::tests::journal_json_roundtrip_preserves_exact_large_amounts ... ok
+test governance::tests::evidence_scope_and_dependency_change_proposal_identity ... ok
+test orchestration::tests::schedules_are_finite_and_prices_round_up ... ok
+test orchestration::tests::strict_output_rejects_tools_and_promotion ... ok
+test ledger::tests::split_basis_idempotency_tamper ... ok
+test orchestration::tests::duplicate_names_do_not_create_new_trials ... ok
+test orchestration::tests::seats_have_no_shell_capital_or_holdout_authority ... ok
+test portfolio::tests::constrained_min_var_and_vol_target_reference ... ok
+test portfolio::tests::idempotent_atomic_and_balanced_tampering_rejected ... ok
+test execution::tests::cancel_partial_race_and_fill_dedup_conserve_cash ... ok
+test portfolio::tests::independent_closed_form_allocator_references ... ok
+test execution::tests::history_and_stream_cumulative_execution_identity_cannot_double_apply ... ok
+test execution::tests::full_fill_before_ack_can_bind_verified_broker_id_without_financial_mutation ... ok
+test risk::tests::two_buys_cannot_reserve_same_cash ... ok
+test risk::tests::partial_fill_cancel_race_and_duplicate_conservation ... ok
+test portfolio::tests::sell_fees_are_reserved_and_observed_exposure_breach_halts ... ok
+test portfolio::tests::exact_partial_fill_fee_capital_and_house_reference ... ok
+test execution::tests::stale_auth_and_foreign_account_latch_kill ... ok
+test portfolio::tests::future_covariance_missing_singular_and_frozen_turnover_fail_closed ... ok
+test portfolio::tests::reservations_cannot_double_spend_or_borrow_sleeve_capital ... ok
+test simulation::action_tests::unsupported_fractional_unarchived_adjusted_ambiguous_and_late_actions_fail ... ok
+test portfolio::tests::suspended_ownership_ambiguous_order_and_cancel_race ... ok
+test portfolio::tests::claims_stay_with_ex_date_owner_and_splits_conserve_aggregate ... ok
+test portfolio::tests::stale_marks_exposure_overlap_and_pending_buys_stress ... ok
+test simulation::action_tests::dividend_cannot_relabel_a_simultaneous_pre_ex_close_as_post_ex_nav ... ok
+test simulation::action_tests::ordinary_run_keeps_version_two_and_action_digest_separates_fill_identity ... ok
+test simulation::tests::no_same_close_and_replay ... ok
+test simulation::tests::delayed_observation_is_sorted_without_retrograde_mark ... ok
+test execution::tests::unknown_send_reservation_survives_restart_and_no_resend ... ok
+test simulation::action_tests::ex_date_buyer_has_no_claim_and_post_horizon_payment_stays_receivable ... ok
+test simulation::action_tests::ex_entitlement_survives_sale_and_payment_is_not_early ... ok
+test simulation::tests::capacity_is_not_reused_until_new_observation ... ok
+test simulation::action_tests::captured_records_acknowledge_unknown_coverage_and_horizon_payment_is_included ... ok
+test simulation::tests::forced_partial_exit_survives_bullish_decisions ... ok
+test statistics::tests::bootstrap_and_bound ... ok
+test statistics::tests::purge_boundaries ... ok
+test statistics::tests::multiplicity ... ok
+test statistics::tests::shape_reference ... ok
+test strategy::tests::future_is_not_observable ... ok
+test statistics::tests::pbo_enumeration ... ok
+test simulation::tests::overlap_rejected_at_kernel_boundary ... ok
+test validation::tests::anchored_rolling_gaps_and_partial_folds ... ok
+test temporal::tests::prospective_missing_and_stop_history_remains_degraded ... ok
+test simulation::tests::future_price_cannot_change_earlier_decision ... ok
+test temporal::tests::prospective_unplanned_and_future_looks_rejected ... ok
+test strategy::tests::units_fail_closed ... ok
+test portfolio::tests::unsubmitted_only_internal_netting_at_one_observable_price ... ok
+test simulation::action_tests::split_preserves_exact_basis_and_nav_then_requires_fresh_observations ... ok
+test temporal::tests::vintage_strict_before_and_rights ... ok
+test simulation::tests::simultaneous_close_cannot_create_or_cancel_current_open_order ... ok
+test ledger::tests::generated_conservation ... ok
+test calibration::tests::whole_program_deterministic_and_honest ... ok
+
+test result: ok. 78 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+
+   Doc-tests quant_app
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests quant_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Compiling quant-adapters v0.1.0 (/home/sam/source/stonkbot/crates/quant-adapters)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 11.82s
+research schema migrated; live capital authorization remains separate
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.20s
+     Running unittests src/main.rs (target/debug/deps/kerrco-329db15dfb4203a6)
+
+running 8 tests
+test actions::tests::postgres_action_review_authority_frozen_replay_and_job_receipts ... ok
+test feeds::tests::postgres_offline_acquisition_resume_raw_receipts_and_quotas ... ok
+test feeds::tests::postgres_offline_global_provider_quota_survives_new_identity_and_direct_reset ... ok
+test feeds::tests::postgres_offline_stale_feed_worker_cannot_checkpoint_or_complete ... ok
+test orchestration_cli::research_cycle::tests::postgres_research_cycle_preregisters_reuses_and_retains_safe_synthesis ... ok
+test orchestration_cli::tests::postgres_ai_sources_require_operator_evidence_and_irreversible_current_approval ... ok
+test orchestration_cli::tests::postgres_campaign_executes_frozen_trials_deduplicates_and_fences_cancel ... ok
+test web::tests::postgres_program_web_uses_safe_views_and_read_only_actual_role ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 50 filtered out; finished in 9.07s
+
+     Running unittests src/lib.rs (target/debug/deps/quant_app-4a7d2873ed02347d)
+
+running 5 tests
+test catalog::tests::postgres_catalog_identity_and_independent_gate_authority ... ok
+test evidence::tests::postgres_calibration_freeze_seed_reuse_and_irreversible_run_debit ... ok
+test evidence::tests::postgres_evidence_immutability_prospective_cas_and_budget ... ok
+test execution::tests::postgres_execution_atomic_portfolio_fences_dedup_and_immutable_history ... ok
+test portfolio::tests::postgres_portfolio_cas_idempotence_immutable_replay ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.59s
+
+     Running tests/confirmation_postgres.rs (target/debug/deps/confirmation_postgres-5daf03780095116b)
+
+running 1 test
+test protected_disclosure_identity_alias_crash_cancellation_and_report_fences ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.51s
+
+     Running tests/postgres.rs (target/debug/deps/postgres-fbf971235555e618)
+
+running 2 tests
+test expired_job_recovery_and_commit_expiry_are_atomic ... ok
+test postgres_transactions_fences_immutability_and_budgets ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+
+     Running unittests src/lib.rs (target/debug/deps/quant_core-b028b1a436eb3f0e)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 78 filtered out; finished in 0.00s
+
+   Doc-tests quant_app
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests quant_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+PASS actual database role denials; shared host account remains administrator-capable
+{"schema": "program-permission-probes/1", "actual_connections": 68, "passed": true, "synthetic_only": true, "provider_requests": 0, "orders": 0}
+{"schema": "knowledge-resource-probes/1", "sql_connections": 9, "native_queries": 1, "bounded_long_token_insert": true, "all_four_indexes_bounded": true, "stored_content_unchanged": true, "explicit_search_and_display_truncation": true, "oversized_inserts_denied": 4, "passed": true, "provider_requests": 0}
+{"schema": "scientific-bridge-permission-probes/1", "actual_connections": 207, "negative_or_pending_requests": 43, "held_requests": 10, "outcomes": ["INCONCLUSIVE", "INVALID"], "protected_history_unchanged_by_inspection": true, "passed": true, "synthetic_negative_fixture_only": true, "positive_qualification_created": false, "provider_requests": 0, "orders": 0}
+{"actual_model_calls": 0, "actual_provider_requests": 0, "binomial_endpoints_checked": 8, "broker_orders": 0, "cached_report_reuse_without_new_debit": true, "calibration_artifact": "8d6af48ac91753fffaa2e04fce42fc3a6c79528c6cefe0082d6b231f8e790c39", "calibration_outcome": "INCONCLUSIVE_DECLARED_RATES_NOT_ESTABLISHED", "calibration_plan": "a01cef71713fe65cd64c5ac056e9d6302f02e8f56ba0c825e15476a98ec355d6", "capture_only_history_excluded": true, "database_float_roundtrip_checksum_verified": true, "distinct_preregistered_worlds": 200, "execution_debits": 1, "feature_observations": 3, "fresh_capture_stale_market_event_denied": true, "independently_reviewed": false, "known_world_relabelling_denied": true, "large_tiny_jsonb_roundtrip_verified": true, "live_eligible": false, "monitor_stale_version_denied": true, "monitor_stop_restart_contamination_permanent_degradation": true, "passed": true, "proof_directory": "/home/sam/source/stonkbot/.runtime/test/evidence-workflows/d938cb6de4104ba892e5058013c0032d", "qualified_for_bounded_research_claim": false, "quarantined_text_excluded": true, "schema": "synthetic-evidence-cli-workflow/1", "strict_vintage_equality_excluded": true}
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.16s
+{
+  "comparative_execution_complete": false,
+  "custom": {
+    "binary": "target/debug/deps/quant_core-b028b1a436eb3f0e",
+    "binary_sha256": "28a9162e7d95512445f5de19251895afce432f62cbda83d3d51f62d102a68397",
+    "build_provenance_limitation": "direct execution binds the binary digest; the separate canonical build receipt must bind source to executable",
+    "current_source_build_proven": false,
+    "scope": "existing compiled custom kernel fixtures only",
+    "source_hashes_at_receipt": {
+      "Cargo.lock": "bf45cc47c087f96655a5ba0d19febefe1a31d256d47f6ca3b2e4cd5e18cc54f4",
+      "crates/quant-core/Cargo.toml": "2969ae44bdfefdc10f1be5e3a6d04893e027321eb40de2daa40b1a3760d4dd42",
+      "crates/quant-core/src/actions.rs": "ee2a406dd823a1eeb351327a2c3284363c21f5f09472442121f95199ca12c269",
+      "crates/quant-core/src/data.rs": "4db3f324dac6a012668e32e3d9e0a648d362e649ba92514d4351101a54ff6617",
+      "crates/quant-core/src/identity.rs": "2852ee0bbd9f8cf4855bf512cd7e332417edb01710b49497133bf733c9317918",
+      "crates/quant-core/src/ledger.rs": "6436a16ca59e087607ab41c14c5c27d972110630e06e64eb574a38214026d8e1",
+      "crates/quant-core/src/risk.rs": "369cfae4861fbffc6fbc4d695160af9b13320a8b6d9212dd6330a469569a5e91",
+      "crates/quant-core/src/simulation.rs": "651e8910a87c6167ccf29713452ae79a27f613c51582e2b0ffbbc5fa6f4cb59d",
+      "crates/quant-core/src/strategy.rs": "0a9e066695d4d4d42ac6686ea5047fe26bf21d3dd34ab36f77ebcc6151a21e2f"
+    },
+    "sources_newer_than_binary": [],
+    "status": "PASS",
+    "tests": [
+      {
+        "exit_code": 0,
+        "name": "ledger::tests::golden",
+        "status": "PASS",
+        "stderr": "",
+        "stdout": "\nrunning 1 test\ntest ledger::tests::golden ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 77 filtered out; finished in 0.00s\n\n"
+      },
+      {
+        "exit_code": 0,
+        "name": "ledger::tests::split_basis_idempotency_tamper",
+        "status": "PASS",
+        "stderr": "",
+        "stdout": "\nrunning 1 test\ntest ledger::tests::split_basis_idempotency_tamper ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 77 filtered out; finished in 0.00s\n\n"
+      },
+      {
+        "exit_code": 0,
+        "name": "simulation::tests::no_same_close_and_replay",
+        "status": "PASS",
+        "stderr": "",
+        "stdout": "\nrunning 1 test\ntest simulation::tests::no_same_close_and_replay ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 77 filtered out; finished in 0.00s\n\n"
+      },
+      {
+        "exit_code": 0,
+        "name": "simulation::tests::future_price_cannot_change_earlier_decision",
+        "status": "PASS",
+        "stderr": "",
+        "stdout": "\nrunning 1 test\ntest simulation::tests::future_price_cannot_change_earlier_decision ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 77 filtered out; finished in 0.00s\n\n"
+      },
+      {
+        "exit_code": 0,
+        "name": "simulation::action_tests::split_preserves_exact_basis_and_nav_then_requires_fresh_observations",
+        "status": "PASS",
+        "stderr": "",
+        "stdout": "\nrunning 1 test\ntest simulation::action_tests::split_preserves_exact_basis_and_nav_then_requires_fresh_observations ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 77 filtered out; finished in 0.00s\n\n"
+      },
+      {
+        "exit_code": 0,
+        "name": "simulation::action_tests::ex_entitlement_survives_sale_and_payment_is_not_early",
+        "status": "PASS",
+        "stderr": "",
+        "stdout": "\nrunning 1 test\ntest simulation::action_tests::ex_entitlement_survives_sale_and_payment_is_not_early ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 77 filtered out; finished in 0.00s\n\n"
+      }
+    ]
+  },
+  "fit_decision": "retain bounded custom MVP; full engine adoption decision pending comparative fixture execution",
+  "framework_downloads": 0,
+  "framework_parity_measured": false,
+  "inspection_scope": "PATH and current Python distribution metadata only; no exhaustive filesystem or container-daemon inventory",
+  "lean": {
+    "reason": "missing executables: lean, dotnet; no pinned local LEAN engine and fixture translator were supplied; no engine/container download or account login attempted",
+    "status": "UNRUN"
+  },
+  "live_eligible": false,
+  "nautilus": {
+    "reason": "nautilus_trader distribution absent; no pinned Nautilus build and fixture translator were supplied; no package/toolchain download attempted",
+    "status": "UNRUN"
+  },
+  "provider_calls": 0,
+  "python": "3.11.2",
+  "python_distributions": {
+    "lean": {
+      "installed": false,
+      "reason": "distribution absent from current Python environment"
+    },
+    "nautilus_trader": {
+      "installed": false,
+      "reason": "distribution absent from current Python environment"
+    }
+  },
+  "qualified": false,
+  "recorded_at": "2026-12-02T03:32:27.031417+00:00",
+  "schema": "bounded-engine-fit-receipt/1",
+  "tools": {
+    "dotnet": null,
+    "lean": null,
+    "nautilus": null
+  }
+}
+PASS independent numerical case 1
+PASS independent numerical case 2
+PASS independent numerical case 3
+PASS independent numerical case 4
+PASS independent numerical case 5
+PASS independent numerical case 6
+PASS independent numerical case 7
+PASS numerical input rejection; no calibration or research qualification established
+PASS independent portfolio numerical case 1 equal_weight
+PASS independent portfolio numerical case 1 inverse_volatility
+PASS independent portfolio numerical case 1 minimum_variance
+PASS independent portfolio numerical case 1 equal_risk_contribution
+PASS independent portfolio numerical case 2 equal_weight
+PASS independent portfolio numerical case 2 inverse_volatility
+PASS independent portfolio numerical case 2 minimum_variance
+PASS independent portfolio numerical case 2 equal_risk_contribution
+PASS independent portfolio numerical case 3 equal_weight
+PASS independent portfolio numerical case 3 inverse_volatility
+PASS independent portfolio numerical case 3 minimum_variance
+PASS independent portfolio numerical case 3 equal_risk_contribution
+PASS independent portfolio constraints, lagging and input rejection; no qualification established
+........................
+----------------------------------------------------------------------
+Ran 24 tests in 0.433s
+
+OK
+............
+----------------------------------------------------------------------
+Ran 12 tests in 0.037s
+
+OK
+......
+----------------------------------------------------------------------
+Ran 6 tests in 0.014s
+
+OK
+............
+----------------------------------------------------------------------
+Ran 12 tests in 0.120s
+
+OK
+.....
+----------------------------------------------------------------------
+Ran 5 tests in 0.018s
+
+OK
+artifact backup complete; database backup is a separate required step
+{"backup": "/home/sam/source/stonkbot/.runtime/test/smoke-588518-1796182350944322801/backup", "verified": false, "restore_proof": "not_yet_run"}
+backup checksums verified
+{"schema": "restore-proof/1", "backup": "/home/sam/source/stonkbot/.runtime/test/smoke-588518-1796182350944322801/backup", "registry_sha256": "622a5a9977e187f6aa2d6052281efe265ad184e316dadd9f520c5166a4436a2a", "datasets_verified": 1, "accepted_results_verified": 4, "restored_state": "/home/sam/source/stonkbot/.runtime/restore-proof-qoj_olsx/state", "passed": true, "live_enabled": false}
+PASS exact independent multi-instrument accounting/replay reference
+PASS durable registry, bounded jobs, retained failure, nonsuperuser acquisition/portfolio HTTP, host policy and mutation refusal
+PASS full workflow; evidence: /home/sam/source/stonkbot/.runtime/test/smoke-588518-1796182350944322801/RECEIPT.json
+{"web": {"state": "stopped"}, "database_preserved": true, "live_enabled": false}
+research schema migrated; live capital authorization remains separate
+DO
+ALTER ROLE
+DO
+ALTER ROLE
+DO
+ALTER ROLE
+DO
+ALTER ROLE
+DO
+ALTER ROLE
+DO
+ALTER ROLE
+DO
+ALTER ROLE
+DO
+ALTER ROLE
+{"initialized": true, "binary_sha256": "9a39606cdb200239b65207ba58597ca698017b7c5eba9db885f9c56e7fba115d", "database": "kerrco_quant_protected", "live_enabled": false}
+{"web": {"state": "running", "pid": 592151, "port": 8788, "url": "http://127.0.0.1:8788", "healthy": true}, "database_preserved": true, "live_enabled": false}
+{"schema": "actual-protected-http/1", "requests": 28, "passed": true, "response_contents_printed": false, "checks": [{"path": "/health", "method": "GET", "status": 200}, {"path": "/program", "method": "GET", "status": 200}, {"path": "/api/program", "method": "GET", "status": 200}, {"path": "/program/campaigns", "method": "GET", "status": 200}, {"path": "/program/schedules", "method": "GET", "status": 200}, {"path": "/program/models", "method": "GET", "status": 200}, {"path": "/program/budgets", "method": "GET", "status": 200}, {"path": "/program/catalog", "method": "GET", "status": 200}, {"path": "/program/gates", "method": "GET", "status": 200}, {"path": "/program/restrictions", "method": "GET", "status": 200}, {"path": "/program/evidence", "method": "GET", "status": 200}, {"path": "/program/monitors", "method": "GET", "status": 200}, {"path": "/program/execution", "method": "GET", "status": 200}, {"path": "/program/incidents", "method": "GET", "status": 200}, {"path": "/api/program/campaigns", "method": "GET", "status": 200}, {"path": "/api/program/schedules", "method": "GET", "status": 200}, {"path": "/api/program/models", "method": "GET", "status": 200}, {"path": "/api/program/budgets", "method": "GET", "status": 200}, {"path": "/api/program/catalog", "method": "GET", "status": 200}, {"path": "/api/program/gates", "method": "GET", "status": 200}, {"path": "/api/program/restrictions", "method": "GET", "status": 200}, {"path": "/api/program/evidence", "method": "GET", "status": 200}, {"path": "/api/program/monitors", "method": "GET", "status": 200}, {"path": "/api/program/execution", "method": "GET", "status": 200}, {"path": "/api/program/incidents", "method": "GET", "status": 200}, {"path": "/api/program/campaigns", "method": "POST", "status": 405}, {"path": "/program", "method": "GET", "status": 403}, {"path": "/program/unknown", "method": "GET", "status": 404}]}
+{"schema": "sandbox-denial/1", "checks": {"host_home_hidden": true, "private_files_hidden": true, "admin_credential_hidden": true, "host_pgdata_hidden": true, "docker_socket_hidden": true, "network_isolated": true, "no_new_privileges": true, "admin_impersonation_denied": true, "own_research_connection": true, "private_database_denied": true, "explicit_private_privileges_absent": true, "kerrco_validator_impersonation_denied": true, "kerrco_validation_operator_impersonation_denied": true, "socket_directory_readonly": true, "runner_readonly": true}, "passed": true}
+{"schema": "actual-capability-probe/1", "role": "kerrco_broker", "checks": {"credential_allowlist": true, "host_home_hidden": true, "other_stores_hidden": true, "no_new_privileges": true, "own_session": true, "private_denied": true, "admin_role_denied": true, "operator_role_denied": true, "admin_auth_denied": true, "runner_readonly": true, "socket_readonly": true, "own_state_writable": true}, "passed": true, "provider_requests": 0}
+{"schema": "actual-capability-probe/1", "role": "kerrco_broker", "checks": {"credential_allowlist": true, "host_home_hidden": true, "other_stores_hidden": true, "no_new_privileges": true, "own_session": true, "private_denied": true, "admin_role_denied": true, "operator_role_denied": true, "admin_auth_denied": true, "runner_readonly": true, "socket_readonly": true, "own_state_writable": true}, "passed": true, "provider_requests": 0}
+{"schema": "actual-capability-probe/1", "role": "kerrco_model", "checks": {"credential_allowlist": true, "host_home_hidden": true, "other_stores_hidden": true, "no_new_privileges": true, "own_session": true, "private_denied": true, "admin_role_denied": true, "operator_role_denied": true, "admin_auth_denied": true, "runner_readonly": true, "socket_readonly": true, "own_state_writable": true}, "passed": true, "provider_requests": 0}
+{"schema": "actual-capability-probe/1", "role": "kerrco_source", "checks": {"credential_allowlist": true, "host_home_hidden": true, "other_stores_hidden": true, "no_new_privileges": true, "own_session": true, "private_denied": true, "admin_role_denied": true, "operator_role_denied": true, "admin_auth_denied": true, "runner_readonly": true, "socket_readonly": true, "own_state_writable": true}, "passed": true, "provider_requests": 0}
+{"schema": "protected-software-check/1", "nonce": "d5c4530cf3ef4b7f8f3811cb9dfd88e9", "runner_id": "9a39606cdb200239b65207ba58597ca698017b7c5eba9db885f9c56e7fba115d", "actual_scram_and_bubblewrap": true, "historical_runner_available_and_checked": true, "checks": ["historical_runner_mismatch_denied_before_disclosure", "historical_runner_global_flag_bypass_denied_before_disclosure", "INCONCLUSIVE", "spent_family_cohort_or_lineage_denied", "spent_family_cohort_or_lineage_denied", "INVALID", "cancellation_denied", "spent_family_cohort_or_lineage_denied", "asynchronous_daily_sampling_rejected", "late_lineage_review_holds_cached_historical_report"], "passed": true, "scientific_calibration_qualified": false, "market_claim_qualified": false, "live_eligible": false}
+{"artifact_files": 193, "backup": "canonical-20261202033324-573520", "installed_runners": 7, "live_eligible": false, "registry_sha256": "91e67385feec99488cf6d25e2691f27c54c17b33bcc1a08f5aa7fe8731fb314a", "restore_tested": false}
+{"artifacts_verified": 193, "backup": "canonical-20261202033324-573520", "installed_runners_verified": 7, "isolated_cluster_stopped": true, "live_eligible": false, "method": "two separate fresh databases restored from the same immutable dump; every user table row and sequence state fingerprint compared", "no_tcp": true, "original_runtime_modified": false, "passed": true, "proof_directory": "/home/sam/source/stonkbot/.runtime/protected/private/restore-proofs/canonical-20261202033324-573520-vdxnv69l", "registry_sha256": "91e67385feec99488cf6d25e2691f27c54c17b33bcc1a08f5aa7fe8731fb314a", "runtime_roles_imported": false, "schema": "protected-restore-proof/1", "sequences": 3, "socket_auth": "scram-sha-256", "table_fingerprints_sha256": "6e7e2a70ebdb501c34863f820c3160c3779a239f31eb8917bd740d286b25e222", "table_rows": 330, "tables": 62}
+{"binary_sha256": "9a39606cdb200239b65207ba58597ca698017b7c5eba9db885f9c56e7fba115d", "checks": {"disk_reserve": true, "no_expired_jobs": true, "no_expired_schedules": true}, "counters": {"active_restrictions": 0, "calibration_runs": 0, "campaigns_running": 0, "execution_killed": 0, "execution_lanes": 0, "jobs_expired": 0, "jobs_queued": 0, "model_overlapping_reserved_ceiling_microusd": 0, "model_unknown_calls": 0, "protected_disclosures": 12, "schedules_expired": 0, "schema_version": 26}, "database_running": true, "disk_free_bytes": 162404827136, "live_transport_enabled": false, "observed_at": 1796182476, "restore_proofs": 2, "schema": "kerrco-operating-health/1", "scientific_acceptance_inferred": false, "web": {"healthy": true, "pid": 592151, "port": 8788, "state": "running", "url": "http://127.0.0.1:8788"}}
+PASS 197 local documentation links

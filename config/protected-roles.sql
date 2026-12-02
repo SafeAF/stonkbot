@@ -15,3 +15,17 @@ REVOKE ALL ON ALL FUNCTIONS IN SCHEMA quant_validation_private FROM PUBLIC,kerrc
 GRANT USAGE ON SCHEMA quant TO kerrco_validation_operator;
 GRANT SELECT ON quant.datasets,quant.acquisitions,quant.acquisition_pages,quant.action_evidence TO kerrco_validation_operator;
 GRANT EXECUTE ON FUNCTION quant.review_action_evidence(text,text,jsonb) TO kerrco_validation_operator;
+REVOKE ALL ON SCHEMA quant_validation_private FROM kerrco_broker,kerrco_model,kerrco_source;
+REVOKE ALL ON ALL TABLES IN SCHEMA quant_validation_private FROM kerrco_broker,kerrco_model,kerrco_source;
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA quant_validation_private FROM kerrco_broker,kerrco_model,kerrco_source;
+GRANT SELECT ON quant.gate_proposals,quant.gate_reviews,quant.data_restrictions,quant.restriction_resolutions,quant.catalog_snapshots TO kerrco_validation_operator;
+GRANT EXECUTE ON FUNCTION quant.review_phase_gate(text,text,jsonb),quant.resolve_restriction(text,text,jsonb)TO kerrco_validation_operator;
+GRANT SELECT,INSERT ON quant.execution_authority_keys,quant.execution_authority_receipts,quant.execution_grants TO kerrco_validation_operator;
+GRANT UPDATE(enabled)ON quant.execution_authority_keys TO kerrco_validation_operator;
+
+GRANT SELECT,INSERT ON quant.budget_accounts TO kerrco_validation_operator;
+GRANT EXECUTE ON FUNCTION quant_validation.execution_status(text)TO kerrco_validation_operator;
+GRANT SELECT ON quant.execution_definitions,quant.execution_events,quant.execution_heads,quant.portfolio_definitions,quant.portfolio_events,quant.portfolio_heads TO kerrco_validation_operator;
+GRANT EXECUTE ON FUNCTION quant.execution_portfolio_access(text)TO kerrco_validation_operator;
+GRANT EXECUTE ON FUNCTION quant.ai_source_for_review(text),quant.approve_ai_source(text,text,jsonb,text,text,bigint,bigint,text),quant.revoke_ai_source(text,text,text,text)TO kerrco_validation_operator;
+GRANT EXECUTE ON FUNCTION quant.approve_model_request(text,text,jsonb,text,text,bigint,bigint,text),quant.revoke_model_request(text,text,text,text)TO kerrco_validation_operator;

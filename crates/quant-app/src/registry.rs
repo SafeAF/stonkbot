@@ -16,6 +16,20 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../../../migrations/research/0010_feed_quotas.sql"),
     include_str!("../../../migrations/research/0011_validation_lineage_review.sql"),
     include_str!("../../../migrations/research/0012_action_evidence.sql"),
+    include_str!("../../../migrations/research/0013_orchestration.sql"),
+    include_str!("../../../migrations/research/0014_execution.sql"),
+    include_str!("../../../migrations/research/0015_evidence.sql"),
+    include_str!("../../../migrations/research/0016_catalog_governance.sql"),
+    include_str!("../../../migrations/research/0017_capability_budgets.sql"),
+    include_str!("../../../migrations/research/0018_program_read_models.sql"),
+    include_str!("../../../migrations/research/0019_execution_ledger_boundary.sql"),
+    include_str!("../../../migrations/research/0020_execution_dispatch_gate.sql"),
+    include_str!("../../../migrations/research/0021_execution_scientific_status.sql"),
+    include_str!("../../../migrations/research/0022_portfolio_creation_boundary.sql"),
+    include_str!("../../../migrations/research/0023_ai_source_authority.sql"),
+    include_str!("../../../migrations/research/0024_operator_ledger_review.sql"),
+    include_str!("../../../migrations/research/0025_model_request_authority.sql"),
+    include_str!("../../../migrations/research/0026_bounded_knowledge_search.sql"),
 ];
 #[derive(Clone)]
 pub struct Registry {
@@ -323,6 +337,24 @@ impl Registry {
             bail!("invalid attempt limit")
         }
         let mut tx = self.pool.begin().await?;
+        // Existing immutable work remains idempotent after its campaign closes.
+        // Do not invoke the admission trigger for an operation that inserts nothing.
+        let existing: Option<bool> = sqlx::query_scalar(
+            "SELECT kind=$2 AND payload=$3 AND max_attempts=$4 FROM quant.jobs WHERE id=$1",
+        )
+        .bind(id)
+        .bind(kind)
+        .bind(payload)
+        .bind(max_attempts)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if let Some(same) = existing {
+            if !same {
+                bail!("job identity collision");
+            }
+            tx.commit().await?;
+            return Ok(());
+        }
         sqlx::query("INSERT INTO quant.jobs(id,kind,payload,max_attempts)VALUES($1,$2,$3,$4)ON CONFLICT DO NOTHING").bind(id).bind(kind).bind(payload).bind(max_attempts).execute(&mut *tx).await?;
         let same: bool = sqlx::query_scalar(
             "SELECT kind=$2 AND payload=$3 AND max_attempts=$4 FROM quant.jobs WHERE id=$1",
@@ -629,7 +661,7 @@ impl Registry {
         if query.len() > 1024 {
             bail!("search query too long");
         }
-        Ok(sqlx::query_scalar("SELECT jsonb_build_object('id',id,'kind',kind,'record',record) FROM quant_public.knowledge WHERE $1=''OR document@@plainto_tsquery('simple',$1) ORDER BY kind,id LIMIT 200").bind(query).fetch_all(&self.pool).await?)
+        Ok(sqlx::query_scalar("SELECT jsonb_build_object('id',id,'kind',kind,'record',CASE WHEN octet_length(record::text)<=65536 THEN record ELSE jsonb_build_object('schema','knowledge-record-preview/1','retained_record_id',id,'preview',left(record::text,8192),'record_bytes',octet_length(record::text)) END,'record_truncated',octet_length(record::text)>65536,'search_truncated',search_truncated) FROM quant_public.knowledge WHERE $1=''OR document@@plainto_tsquery('simple',$1) ORDER BY kind,id LIMIT 200").bind(query).fetch_all(&self.pool).await?)
     }
     pub async fn accepted_artifact(&self, hash: &str, report: bool) -> Result<bool> {
         if !valid_digest(hash) {

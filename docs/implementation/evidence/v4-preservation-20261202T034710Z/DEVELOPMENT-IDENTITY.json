@@ -1,0 +1,12 @@
+{
+  "canonical_binary_matches": true,
+  "exact_process_arguments_match": true,
+  "executable_sha256": "6cd2f5c2261a99d2e31ea717da870db42498d7f4cb76385883df4c83d21a04e2",
+  "health_status": 200,
+  "observed_at": 1796183432,
+  "owner_matches": true,
+  "passed": true,
+  "pid": 715630,
+  "schema": "loaded-development-dashboard/1",
+  "url": "http://127.0.0.1:8787/program"
+}

@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""Read-only aggregate local health. No source values or provider secrets."""
+import argparse
+import importlib.machinery
+import importlib.util
+import json
+import shutil
+import sys
+import time
+from pathlib import Path
+loader=importlib.machinery.SourceFileLoader('doctor_runtime',str(Path(__file__).resolve().with_name('kerrco-protected')))
+spec=importlib.util.spec_from_loader(loader.name,loader)
+runtime=importlib.util.module_from_spec(spec)
+loader.exec_module(runtime)
+QUERY="""BEGIN READ ONLY;
+SELECT json_build_object(
+ 'schema_version',(SELECT COALESCE(max(version),0)FROM quant.schema_migrations),
+ 'jobs_queued',(SELECT count(*)FROM quant.jobs WHERE state='queued'),
+ 'jobs_expired',(SELECT count(*)FROM quant.jobs WHERE state='running'AND lease_until<clock_timestamp()),
+ 'campaigns_running',(SELECT count(*)FROM quant.research_campaigns WHERE state='running'),
+ 'schedules_expired',(SELECT count(*)FROM quant.research_schedules WHERE state='running'AND lease_until<clock_timestamp()),
+ 'model_unknown_calls',(SELECT count(*)FROM quant.research_model_calls WHERE state='unknown'),
+ 'model_overlapping_reserved_ceiling_microusd',(SELECT COALESCE(sum(reserved_microusd),0)FROM quant.budget_accounts WHERE id LIKE 'model:%'),
+ 'active_restrictions',(SELECT count(*)FROM quant_public.active_restrictions WHERE blocking),
+ 'execution_lanes',(SELECT count(*)FROM quant.execution_definitions),
+ 'execution_killed',(SELECT count(*)FROM quant.execution_heads WHERE snapshot->>'killed'='true'),
+ 'calibration_runs',(SELECT count(*)FROM quant.evidence_calibration_executions),
+ 'protected_disclosures',(SELECT count(*)FROM quant_validation_private.reservations)
+);COMMIT;"""
+def main():
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--prometheus',action='store_true')
+    args=parser.parse_args()
+    runtime.verify_base()
+    result=runtime.sql(QUERY,capture=True)
+    # psql command tags are excluded; parse the sole JSON row.
+    lines=[line for line in result.splitlines()if line.startswith('{')]
+    if len(lines)!=1:raise SystemExit('Health query did not return one aggregate receipt')
+    counters=json.loads(lines[0]);free=shutil.disk_usage(runtime.BASE).free
+    installed=json.loads((runtime.BASE/'INSTALL.json').read_text())
+    proof=list((runtime.BASE/'private/restore-proofs').glob('*/RESTORE-PROOF.json'))
+    health={'schema':'kerrco-operating-health/1','observed_at':int(time.time()),'database_running':True,'web':runtime.web_status(),'binary_sha256':installed['binary_sha256'],'disk_free_bytes':free,'counters':counters,'restore_proofs':len(proof),'live_transport_enabled':False,'scientific_acceptance_inferred':False,'checks':{'disk_reserve':free>=1024**3,'no_expired_jobs':counters['jobs_expired']==0,'no_expired_schedules':counters['schedules_expired']==0}}
+    if args.prometheus:
+        print('# Kerrco local aggregate gauges; no source or account values')
+        print('kerrco_live_transport_enabled 0')
+        print('kerrco_disk_free_bytes',free)
+        for key,value in counters.items():print('kerrco_'+key,value)
+    else:print(json.dumps(health,sort_keys=True))
+    return 0 if all(health['checks'].values())else 1
+if __name__=='__main__':
+    try:raise SystemExit(main())
+    except (OSError,ValueError):raise SystemExit('Read-only health inspection failed; inspect local runtime identity')from None

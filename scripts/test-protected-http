@@ -1,0 +1,26 @@
+#!/usr/bin/env python3
+"""Actual read-only protected dashboard probes; never print record contents."""
+import http.client
+import json
+
+SECTIONS=('campaigns','schedules','models','budgets','catalog','gates','restrictions','evidence','monitors','execution','incidents')
+checks=[]
+def request(path,expected=200,method='GET',host=None):
+    connection=http.client.HTTPConnection('127.0.0.1',8788,timeout=5)
+    try:
+        connection.request(method,path,headers={}if host is None else {'Host':host})
+        response=connection.getresponse();body=response.read(2*1024*1024+1)
+        assert len(body)<=2*1024*1024,'protected response exceeds finite probe bound'
+        assert response.status==expected,(path,response.status,expected)
+        if expected==200:
+            assert response.getheader('Cache-Control')=='no-store'
+            assert response.getheader('X-Content-Type-Options')=='nosniff'
+            assert response.getheader('Content-Security-Policy')
+            if path=='/health':assert json.loads(body)=={'ok':True,'live_enabled':False}
+        checks.append({'path':path,'method':method,'status':response.status})
+    finally:connection.close()
+for path in ['/health','/program','/api/program']+['/program/'+s for s in SECTIONS]+['/api/program/'+s for s in SECTIONS]:request(path)
+request('/api/program/campaigns',405,method='POST')
+request('/program',403,host='attacker.invalid')
+request('/program/unknown',404)
+print(json.dumps({'schema':'actual-protected-http/1','requests':len(checks),'passed':True,'response_contents_printed':False,'checks':checks}))
