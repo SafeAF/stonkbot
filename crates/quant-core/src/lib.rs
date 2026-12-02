@@ -8,6 +8,7 @@ pub mod features;
 pub mod governance;
 pub mod identity;
 pub mod ledger;
+pub mod market_stream;
 pub mod orchestration;
 pub mod risk;
 pub mod simulation;

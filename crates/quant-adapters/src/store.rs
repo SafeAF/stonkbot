@@ -230,10 +230,30 @@ impl Store {
         Ok(id)
     }
     pub fn object(&self, id: &str) -> Result<Vec<u8>> {
+        self.object_with_limit(id, MAX_BYTES as usize)
+    }
+    pub fn object_with_limit(&self, id: &str, maximum: usize) -> Result<Vec<u8>> {
         if !valid_digest(id) {
             bail!("invalid object digest")
         }
-        let b = read_bounded(&self.root.join("objects").join(id))?;
+        if maximum == 0 || maximum as u64 > MAX_BYTES {
+            bail!("invalid bounded object limit");
+        }
+        let mut file = OpenOptions::new()
+            .read(true)
+            .custom_flags(0o400000 | 0o4000)
+            .open(self.root.join("objects").join(id))?;
+        let meta = file.metadata()?;
+        if !meta.is_file() || meta.len() > maximum as u64 {
+            bail!("object exceeds frozen regular-file bound");
+        }
+        let mut b = Vec::new();
+        Read::by_ref(&mut file)
+            .take(maximum as u64 + 1)
+            .read_to_end(&mut b)?;
+        if b.len() > maximum {
+            bail!("object exceeds frozen byte bound");
+        }
         if digest(&b) != id {
             bail!("object checksum mismatch")
         }

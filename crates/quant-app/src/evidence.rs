@@ -17,6 +17,15 @@ pub enum CalibrationStart {
     Ready(Box<CalibrationPlan>),
     Completed(Value),
 }
+pub struct RetainedSourceCapture {
+    pub artifact_id: String,
+    pub request_id: String,
+    pub provider: String,
+    pub request: Value,
+    pub raw_hash: String,
+    pub captured_at: i64,
+    pub request_debited_at_floor_seconds: i64,
+}
 impl EvidenceStore {
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
@@ -29,6 +38,21 @@ impl EvidenceStore {
         )
     }
     pub async fn publish<T: Serialize>(&self, kind: &str, content: &T) -> Result<String> {
+        Ok(self.publish_record(kind, content).await?.0)
+    }
+    /// The boolean means an identical immutable proof was already retained.
+    /// Callers must still revalidate current rights and all input/object hashes.
+    pub async fn publish_source_recovery<T: Serialize>(
+        &self,
+        content: &T,
+    ) -> Result<(String, bool)> {
+        self.publish_record("source_recovery", content).await
+    }
+    async fn publish_record<T: Serialize>(
+        &self,
+        kind: &str,
+        content: &T,
+    ) -> Result<(String, bool)> {
         if !matches!(
             kind,
             "calibration_report"
@@ -37,6 +61,7 @@ impl EvidenceStore {
                 | "monitor_snapshot"
                 | "ohlcv_features"
                 | "source_acquisition"
+                | "source_recovery"
         ) {
             bail!("unknown evidence kind");
         }
@@ -51,7 +76,7 @@ impl EvidenceStore {
             .await?;
         let id = identity("research-evidence-artifact/1", &envelope).map_err(anyhow::Error::msg)?;
         let mut tx = self.pool.begin().await?;
-        sqlx::query("INSERT INTO quant.evidence_artifacts(id,kind,payload) VALUES($1,$2,$3) ON CONFLICT(id) DO NOTHING").bind(&id).bind(kind).bind(&envelope).execute(&mut *tx).await?;
+        let inserted = sqlx::query("INSERT INTO quant.evidence_artifacts(id,kind,payload) VALUES($1,$2,$3) ON CONFLICT(id) DO NOTHING").bind(&id).bind(kind).bind(&envelope).execute(&mut *tx).await?.rows_affected();
         let same: bool = sqlx::query_scalar(
             "SELECT payload=$2 AND kind=$3 FROM quant.evidence_artifacts WHERE id=$1",
         )
@@ -64,7 +89,7 @@ impl EvidenceStore {
             bail!("evidence artifact identity conflict");
         }
         tx.commit().await?;
-        Ok(id)
+        Ok((id, inserted == 0))
     }
     pub async fn load<T: DeserializeOwned>(&self, id: &str, kind: &str) -> Result<T> {
         if !valid_digest(id) {
@@ -89,6 +114,59 @@ impl EvidenceStore {
     }
     pub async fn list(&self) -> Result<Vec<Value>> {
         Ok(sqlx::query_scalar("SELECT jsonb_build_object('artifact_id',id,'kind',kind,'created_at',created_at,'qualified',false,'live_eligible',false) FROM quant.evidence_artifacts ORDER BY created_at DESC,id LIMIT 100").fetch_all(&self.pool).await?)
+    }
+    /// Resolve the exact historical capture and original irreversible request.
+    /// Old capture records have no authenticated creator column: this verifies
+    /// their immutable identity, never upgrades their transport-origin claim.
+    pub async fn retained_source_capture(&self, artifact: &str) -> Result<RetainedSourceCapture> {
+        let capture: Value = self.load(artifact, "source_acquisition").await?;
+        let request_id = capture["request_id"]
+            .as_str()
+            .filter(|v| valid_digest(v))
+            .context("retained capture request identity absent")?;
+        let raw_hash = capture["raw_hash"]
+            .as_str()
+            .filter(|v| valid_digest(v))
+            .context("retained capture raw identity absent")?;
+        let captured_at = capture["captured_at"]
+            .as_i64()
+            .context("retained capture timestamp absent")?;
+        if capture["schema"] != "fixed-source-capture/1"
+            || capture["actual_transport"] != true
+            || capture["normalization_state"] != "captured_before_normalization"
+            || capture["qualified"] != false
+            || capture["live_eligible"] != false
+            || captured_at < 0
+            || captured_at > self.now().await?
+        {
+            bail!("artifact is not an eligible retained source-capture claim");
+        }
+        let (provider, request, debited_at): (String, Value, i64) = sqlx::query_as(
+            "SELECT provider,request,floor(extract(epoch FROM created_at))::bigint FROM quant.evidence_source_requests WHERE id=$1",
+        )
+        .bind(request_id)
+        .fetch_optional(&self.pool)
+        .await?
+        .context("retained capture has no original debited request")?;
+        if !matches!(provider.as_str(), "sec_submissions" | "bls_timeseries")
+            || identity("fixed-external-source-request/1", &(&provider, &request))
+                .map_err(anyhow::Error::msg)?
+                != request_id
+        {
+            bail!("retained source request identity differs from immutable content");
+        }
+        if captured_at < debited_at {
+            bail!("retained source capture predates its original request debit");
+        }
+        Ok(RetainedSourceCapture {
+            artifact_id: artifact.into(),
+            request_id: request_id.into(),
+            provider,
+            request,
+            raw_hash: raw_hash.into(),
+            captured_at,
+            request_debited_at_floor_seconds: debited_at,
+        })
     }
     pub async fn register_calibration(&self, plan: &CalibrationPlan) -> Result<String> {
         let id = plan.id().map_err(anyhow::Error::msg)?;

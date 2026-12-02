@@ -8,8 +8,10 @@ mod evidence_cli;
 mod execution_cli;
 mod external_sources;
 mod feeds;
+mod market_stream;
 mod model_adapters;
 mod orchestration_cli;
+mod paper_recovery;
 mod portfolio_cli;
 mod service;
 mod store;
@@ -42,6 +44,10 @@ struct Args {
 }
 #[derive(Subcommand)]
 enum Command {
+    FeedStream {
+        #[command(subcommand)]
+        command: market_stream::Command,
+    },
     Orchestration {
         #[command(subcommand)]
         command: orchestration_cli::Command,
@@ -440,6 +446,12 @@ async fn execute() -> Result<()> {
     let url=args.database_url.or_else(||std::env::var("KERRCO_DATABASE_URL").ok()).ok_or_else(||anyhow::anyhow!("set KERRCO_DATABASE_URL to the dedicated local kerrco_ database, or use scripts/kerrco-local"))?;
     let s = Service::new(store, &url).await?;
     match args.command {
+        Command::FeedStream { command } => {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&market_stream::execute(command, &s).await?)?
+            );
+        }
         Command::Orchestration { command } => {
             println!(
                 "{}",

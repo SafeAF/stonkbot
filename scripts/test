@@ -15,6 +15,7 @@ python3 tests/test_program_permissions.py
 python3 tests/test_knowledge_bounds.py
 python3 tests/test_scientific_bridge.py
 python3 tests/test_evidence_workflow.py
+python3 tests/test_source_recovery.py
 cargo build --workspace --locked --offline
 scripts/engine-fit
 python3 tests/reference/check_statistics.py
@@ -23,6 +24,7 @@ python3 tests/test_alpaca_launcher.py
 python3 tests/test_protected_web.py
 python3 tests/test_capability_profiles.py
 python3 tests/test_broker_launcher.py
+python3 tests/test_stream_launcher.py
 python3 tests/test_protected_backup.py
 scripts/smoke
 scripts/kerrco-protected web-stop

@@ -10,7 +10,7 @@ rust-version = "1.89"
 [workspace.dependencies]
 anyhow = "=1.0.98"
 serde = { version = "=1.0.228", features = ["derive"] }
-serde_json = { version = "=1.0.142", features = ["float_roundtrip"] }
+serde_json = { version = "=1.0.142", features = ["float_roundtrip", "raw_value"] }
 sha2 = "=0.10.9"
 hex = "=0.4.3"
 tokio = { version = "=1.47.1", features = ["rt-multi-thread", "macros", "net", "signal", "time", "process"] }
@@ -21,6 +21,8 @@ parquet = { version = "=56.0.0", default-features = false, features = ["snap"] }
 reqwest = { version = "=0.12.22", default-features = false, features = ["rustls-tls", "json", "stream"] }
 chrono = { version = "=0.4.45", default-features = false, features = ["std", "serde"] }
 chrono-tz = "=0.10.4"
+tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
+futures-util = { version = "=0.3.34", default-features = false, features = ["sink", "std"] }
 
 [profile.release]
 overflow-checks = true

@@ -42,7 +42,7 @@ impl SourceRequest {
             Self::SecSubmissions { rights, .. } | Self::BlsTimeseries { rights, .. } => rights,
         }
     }
-    fn limit(&self) -> usize {
+    pub(crate) fn limit(&self) -> usize {
         match self {
             Self::SecSubmissions { maximum_bytes, .. }
             | Self::BlsTimeseries { maximum_bytes, .. } => *maximum_bytes,
@@ -118,6 +118,27 @@ impl SourceRequest {
         }
         Ok(())
     }
+    /// An old capture keeps its original UTC request window. Rights must still
+    /// permit storage/research today; recovery never renews that declaration.
+    pub fn validate_retained(&self, captured_at: i64, now: i64) -> Result<()> {
+        if captured_at < 0 || captured_at > now {
+            bail!("source capture must be a nonfuture Unix timestamp");
+        }
+        self.validate(captured_at)?;
+        self.rights().validate(now).map_err(anyhow::Error::msg)?;
+        Ok(())
+    }
+}
+pub fn normalizer_id() -> Result<String> {
+    quant_core::identity::identity(
+        "fixed-source-normalizer/1",
+        &(
+            digest(include_bytes!("external_sources.rs")),
+            digest(include_bytes!("../../quant-core/src/temporal.rs")),
+            digest(include_bytes!("../../../Cargo.lock")),
+        ),
+    )
+    .map_err(anyhow::Error::msg)
 }
 pub async fn fetch(request: &SourceRequest) -> Result<Vec<u8>> {
     request.validate(crate::store::now())?;
@@ -267,6 +288,19 @@ pub fn normalize(
     dataset.validate(captured_at).map_err(anyhow::Error::msg)?;
     Ok(dataset)
 }
+/// Offline normalization validates capture metadata at the original time and
+/// independently checks current rights, without changing any availability time.
+pub fn normalize_retained(
+    request: &SourceRequest,
+    bytes: &[u8],
+    captured_at: i64,
+    now: i64,
+) -> Result<TemporalDataset> {
+    request.validate_retained(captured_at, now)?;
+    let dataset = normalize(request, bytes, captured_at)?;
+    dataset.validate(now).map_err(anyhow::Error::msg)?;
+    Ok(dataset)
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -349,5 +383,28 @@ mod tests {
         assert!(r.validate(86400 + 1).is_err());
         let serialized = serde_json::to_value(request()).unwrap();
         assert!(serialized.get("capture_window_start").is_none());
+    }
+    #[test]
+    fn retained_window_uses_capture_time_but_rights_use_current_time() {
+        let mut r = request();
+        if let SourceRequest::BlsTimeseries {
+            capture_window_start,
+            rights,
+            ..
+        } = &mut r
+        {
+            *capture_window_start = Some(0);
+            rights.expires_at = 200000;
+        }
+        let bytes=br#"{"status":"REQUEST_SUCCEEDED","message":[],"Results":{"series":[{"seriesID":"CPI","data":[{"year":"2025","period":"M01","value":"2.5","footnotes":[]}]}]}}"#;
+        assert!(r.validate(90000).is_err());
+        let d = normalize_retained(&r, bytes, 500, 90000).unwrap();
+        assert_eq!(d.records[0].captured_at, 500);
+        assert_eq!(d.records[0].available_at, 500);
+        assert!(d.as_of(500, 100, 90000, false).unwrap().is_empty());
+        assert_eq!(d.as_of(501, 100, 90000, false).unwrap().len(), 1);
+        assert!(normalize_retained(&r, bytes, 500, 200000).is_err());
+        assert!(normalize_retained(&r, bytes, 500, 499).is_err());
+        assert!(normalize_retained(&r, bytes, 86401, 90000).is_err());
     }
 }

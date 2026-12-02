@@ -15,7 +15,11 @@ use quant_core::{
     temporal::{MonitorEvent, ProspectivePlan, TemporalDataset},
 };
 use serde_json::{json, Value};
-use std::path::PathBuf;
+use std::{
+    io::Read,
+    os::unix::fs::OpenOptionsExt,
+    path::{Path, PathBuf},
+};
 #[derive(Subcommand)]
 pub enum Command {
     List,
@@ -52,6 +56,10 @@ pub enum Command {
         #[arg(long)]
         captured_at: i64,
     },
+    /// Re-normalize one retained source-capture claim without transport or debit.
+    SourceRecover {
+        capture: String,
+    },
     MonitorRegister {
         input: PathBuf,
     },
@@ -71,6 +79,26 @@ pub enum Command {
 fn load<T: serde::de::DeserializeOwned>(p: &std::path::Path) -> Result<T> {
     store::json(&read_bounded(p)?)
 }
+fn source_bytes(path: &Path, maximum_bytes: usize) -> Result<Vec<u8>> {
+    let mut file = std::fs::OpenOptions::new()
+        .read(true)
+        // Linux O_NOFOLLOW | O_NONBLOCK: reject special files after opening
+        // without waiting for a FIFO writer or following a mutable symlink.
+        .custom_flags(0o400000 | 0o4000)
+        .open(path)?;
+    let metadata = file.metadata()?;
+    if !metadata.is_file() || metadata.len() > maximum_bytes as u64 {
+        bail!("source raw object is not a regular file within its frozen byte budget");
+    }
+    let mut bytes = Vec::new();
+    std::io::Read::by_ref(&mut file)
+        .take(maximum_bytes as u64 + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() > maximum_bytes {
+        bail!("source raw object exceeds its frozen byte budget");
+    }
+    Ok(bytes)
+}
 async fn save_temporal(
     s: &Service,
     evidence: &EvidenceStore,
@@ -87,6 +115,90 @@ async fn save_temporal(
         .publish(&canonical(dataset).map_err(anyhow::Error::msg)?)?;
     Ok(
         json!({"artifact_id":artifact,"dataset_id":dataset_id,"object_hash":object,"source":dataset.source,"records":dataset.records.len(),"source_hashes":dataset.raw_source_hashes,"ai_use_permitted":dataset.rights.ai_use,"source_text_quarantined":true,"qualified":false,"live_eligible":false}),
+    )
+}
+async fn recover_source(s: &Service, evidence: &EvidenceStore, artifact: &str) -> Result<Value> {
+    let (database, actor): (String, String) =
+        sqlx::query_as("SELECT current_database()::text,session_user::text")
+            .fetch_one(s.registry.pool())
+            .await?;
+    if database == "kerrco_quant_protected" && actor != "kerrco_source" {
+        bail!("retained source recovery requires the actual isolated kerrco_source login");
+    }
+    let capture = evidence.retained_source_capture(artifact).await?;
+    let request: SourceRequest = serde_json::from_value(capture.request.clone())?;
+    if request.provider() != capture.provider {
+        bail!("retained source provider differs from original request");
+    }
+    let checked_at = store::now();
+    // This deliberately precedes reading raw bytes or any reuse response.
+    request.validate_retained(capture.captured_at, checked_at)?;
+    request.validate_retained(capture.request_debited_at_floor_seconds, checked_at)?;
+    let mut proof = json!({"schema":"retained-source-normalization-recovery/2",
+        "capture_artifact":capture.artifact_id,"request_id":capture.request_id,
+        "raw_hash":capture.raw_hash,"captured_at":capture.captured_at,
+        "request_debited_at_floor_seconds":capture.request_debited_at_floor_seconds,
+        "request_content_hash":digest(&canonical(&capture.request).map_err(anyhow::Error::msg)?),
+        "runner_id":s.build_digest,"normalizer_id":external_sources::normalizer_id()?,
+        "origin_evidence":"retained_artifact_transport_claim_unverified",
+        "capture_time_basis":"retained_capture_claim_original_time",
+        "availability_basis":"capture_only","actual_transport":false,
+        "additional_provider_requests":0,"source_debits_added":0,
+        "current_rights_policy":"revalidate_before_raw_read_and_every_reuse",
+        "qualified":false,"live_eligible":false});
+    let bytes = match source_bytes(
+        &s.store.root.join("objects").join(&capture.raw_hash),
+        request.limit(),
+    )
+    .and_then(|bytes| {
+        if digest(&bytes) != capture.raw_hash {
+            bail!("source raw object checksum differs");
+        }
+        Ok(bytes)
+    }) {
+        Ok(bytes) => bytes,
+        Err(_) => {
+            proof["outcome"] = json!("retained_raw_object_unavailable_corrupt_or_oversized");
+            let (id, reused) = evidence.publish_source_recovery(&proof).await?;
+            s.store
+                .publish(&canonical(&proof).map_err(anyhow::Error::msg)?)?;
+            bail!("retained source raw object unavailable, corrupt or oversized; recovery_artifact_id={id} reused={reused}; no provider request or debit");
+        }
+    };
+    // Recompute even on repeats: a research-authored recovery artifact cannot
+    // substitute a different dataset under this fixed program's identity.
+    let dataset = match external_sources::normalize_retained(
+        &request,
+        &bytes,
+        capture.captured_at,
+        checked_at,
+    ) {
+        Ok(dataset) => dataset,
+        Err(_) => {
+            proof["outcome"] = json!("normalization_rejected_retained_bytes");
+            let (id, reused) = evidence.publish_source_recovery(&proof).await?;
+            s.store
+                .publish(&canonical(&proof).map_err(anyhow::Error::msg)?)?;
+            bail!("retained source normalization rejected; recovery_artifact_id={id} reused={reused}; no provider request or debit");
+        }
+    };
+    let result = save_temporal(s, evidence, &dataset).await?;
+    proof["outcome"] = json!("recovered_offline");
+    proof["normalization_result"] = result.clone();
+    let (id, reused) = evidence.publish_source_recovery(&proof).await?;
+    let object = s
+        .store
+        .publish(&canonical(&proof).map_err(anyhow::Error::msg)?)?;
+    Ok(
+        json!({"recovery_artifact_id":id,"recovery_object_hash":object,"reused":reused,
+        "normalization_recomputed":true,"rights_checked_at":checked_at,
+        "capture_artifact":capture.artifact_id,"request_id":capture.request_id,
+        "raw_hash":capture.raw_hash,"captured_at":capture.captured_at,
+        "runner_id":s.build_digest,"normalizer_id":external_sources::normalizer_id()?,
+        "request_debited_at_floor_seconds":capture.request_debited_at_floor_seconds,
+        "origin_evidence":"retained_artifact_transport_claim_unverified",
+        "actual_transport":false,"additional_provider_requests":0,"source_debits_added":0,
+        "availability_basis":"capture_only","result":result,"qualified":false,"live_eligible":false}),
     )
 }
 pub async fn execute(command: Command, s: &Service) -> Result<Value> {
@@ -182,18 +294,17 @@ pub async fn execute(command: Command, s: &Service) -> Result<Value> {
             captured_at,
         } => {
             let request: SourceRequest = load(&input)?;
-            request.validate(store::now())?;
-            if captured_at > store::now() {
-                bail!("source capture cannot be in the future");
-            }
-            let bytes = read_bounded(&raw)?;
-            let dataset = external_sources::normalize(&request, &bytes, captured_at)?;
+            request.validate_retained(captured_at, store::now())?;
+            let bytes = source_bytes(&raw, request.limit())?;
+            let dataset =
+                external_sources::normalize_retained(&request, &bytes, captured_at, store::now())?;
             s.store.publish(&bytes)?;
             let mut receipt = save_temporal(s, &evidence, &dataset).await?;
             receipt["actual_transport"] = false.into();
             receipt["capture_time_basis"] = "operator_declared_local_import".into();
             receipt
         }
+        Command::SourceRecover { capture } => recover_source(s, &evidence, &capture).await?,
         Command::MonitorRegister { input } => {
             let plan: ProspectivePlan = load(&input)?;
             let id = evidence.register_monitor(&plan).await?;

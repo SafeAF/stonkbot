@@ -28,6 +28,12 @@ query('kerrco_model','SELECT * FROM quant.hypotheses',False)
 query('kerrco_model','SELECT definition,report FROM quant.research_campaigns',False)
 query('kerrco_model','SELECT id,state FROM quant.research_campaigns',True)
 query('kerrco_source','SELECT * FROM quant.execution_heads',False)
+for role in ['kerrco_research','kerrco_model','kerrco_source','kerrco_broker']:
+    query(role,"SELECT quant.reserve_market_stream('"+'a'*64+"','"+'b'*64+"')",False)
+    query(role,"INSERT INTO quant.market_stream_endings(attempt_id,receipt)VALUES('"+'a'*64+"','{}')",False)
+for role in ['kerrco_model','kerrco_source','kerrco_broker']:
+    query(role,'SELECT * FROM quant.market_stream_frames',False)
+assert query('kerrco_ingest','SELECT current_user')=='kerrco_ingest'
 query('kerrco_research','SELECT * FROM quant.execution_authority_keys',False)
 query('kerrco_research',"INSERT INTO quant.research_model_calls(id,task_id,definition,reservation_ids,reserved_microusd)VALUES('"+'a'*64+"','"+'b'*64+"','{}','[]',0)",False)
 account='model:permission-fixture:'+nonce

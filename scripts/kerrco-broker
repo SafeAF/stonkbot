@@ -60,6 +60,15 @@ def command_line(args):
     if not 0<=args.expected_version<20000:
         raise SafeError("Expected lane version is outside its finite bound")
     native=["execution",args.operation,lane]
+    if args.operation=="recover-paper":
+        identifier(args.event_id,"recovery event identity",40)
+        if not re.fullmatch(r"/inbox/[A-Za-z0-9_\-]+\.json",args.plan):
+            raise SafeError("Recovery plan must name a staged JSON file in the broker inbox")
+        native.append(args.plan)
+        if args.resume:
+            native.extend(("--resume",lane_id(args.resume)))
+        native.extend(("--confirm-account",args.account,"--expected-version",str(args.expected_version),"--event-id",args.event_id))
+        return native
     if args.operation=="poll-fills":
         for value in (args.after,args.until):
             if len(value)>64 or not re.fullmatch(r"[0-9TZ:.+\-]+",value):
@@ -156,6 +165,13 @@ def main(argv=None):
     poll.add_argument("--expected-version",type=int,required=True)
     poll.add_argument("--event-id",required=True)
     poll.add_argument("--account",required=True)
+    recovery=sub.add_parser("recover-paper")
+    recovery.add_argument("lane")
+    recovery.add_argument("plan")
+    recovery.add_argument("--expected-version",type=int,required=True)
+    recovery.add_argument("--event-id",required=True)
+    recovery.add_argument("--account",required=True)
+    recovery.add_argument("--resume")
     for operation in ("activate","send","cancel"):
         p=sub.add_parser(operation)
         p.add_argument("lane")

@@ -154,6 +154,21 @@ class BrokerLauncherTest(unittest.TestCase):
             self.main(args)
         read.assert_not_called()
 
+    def test_recovery_has_no_order_flag_and_binds_exact_checkpoint(self):
+        args=["recover-paper","a"*64,"/inbox/recovery.json","--expected-version","7","--event-id","recovery-1","--account","account-a","--resume","b"*64]
+        with mock.patch.object(launcher,"dispatch",return_value=0) as run:
+            self.assertEqual(self.main(args),0)
+        native=run.call_args.args[0]
+        self.assertEqual(native[:4],["execution","recover-paper","a"*64,"/inbox/recovery.json"])
+        self.assertEqual(native[native.index("--resume")+1],"b"*64)
+        self.assertNotIn("--enable-paper-orders",native)
+        self.assertNotIn("--enable-paper-trading",native)
+        for field,value in [(2,"/inbox/../escape.json"),(6,"x"*41),(10,"not-a-digest")]:
+            changed=args.copy();changed[field]=value
+            with mock.patch.object(launcher.literal,"credentials") as read,self.assertRaises(launcher.SafeError):
+                self.main(changed)
+            read.assert_not_called()
+
 
 if __name__=="__main__":
     unittest.main()

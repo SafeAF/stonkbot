@@ -1,0 +1,124 @@
+{
+  "activation_performed": false,
+  "binary_sha256": "c3dbb0841a6d5d47fb3b21e9378a60dfff3e8138e71657250cde9ba1a37d71a5",
+  "canonical_receipt": "docs/implementation/evidence/v5-20261202T151808Z/RECEIPT.json",
+  "development_loaded_identity": {
+    "exact_arguments_match": true,
+    "executable_sha256": "c3dbb0841a6d5d47fb3b21e9378a60dfff3e8138e71657250cde9ba1a37d71a5",
+    "owner_matches": true,
+    "pid": 751335
+  },
+  "development_pre_migration_restore": {
+    "accepted_results_verified": 5,
+    "backup": "/home/sam/source/stonkbot/.runtime/backups/pre-v5-20261202",
+    "datasets_verified": 1,
+    "live_enabled": false,
+    "passed": true,
+    "registry_sha256": "a2074e3097908caff4c6c951621b1b7a614558d6a3d1371159e43003c313d320",
+    "restored_state": "/home/sam/source/stonkbot/.runtime/restore-proof-v6r9rkh3/state",
+    "schema": "restore-proof/1"
+  },
+  "http": [
+    {
+      "path": "/health",
+      "port": 8787,
+      "status": 200
+    },
+    {
+      "path": "/program",
+      "port": 8787,
+      "status": 200
+    },
+    {
+      "path": "/health",
+      "port": 8788,
+      "status": 200
+    },
+    {
+      "path": "/program",
+      "port": 8788,
+      "status": 200
+    }
+  ],
+  "model_calls": 0,
+  "native_stream_lifecycle_status": {
+    "managed_process_running": false,
+    "native": {
+      "live_eligible": false,
+      "maximum_plans": 100,
+      "metadata_only": true,
+      "plans": [],
+      "qualified": false,
+      "schema": "market-stream-status/1"
+    },
+    "plan_id": null
+  },
+  "observed_at": 1796225015,
+  "operating_health": {
+    "binary_sha256": "c3dbb0841a6d5d47fb3b21e9378a60dfff3e8138e71657250cde9ba1a37d71a5",
+    "checks": {
+      "disk_reserve": true,
+      "no_expired_jobs": true,
+      "no_expired_schedules": true
+    },
+    "counters": {
+      "active_restrictions": 0,
+      "calibration_runs": 1,
+      "campaigns_running": 0,
+      "execution_killed": 0,
+      "execution_lanes": 0,
+      "jobs_expired": 0,
+      "jobs_queued": 0,
+      "market_stream_connections": 0,
+      "market_stream_frames": 0,
+      "market_stream_open_receipts": 0,
+      "model_overlapping_reserved_ceiling_microusd": 0,
+      "model_unknown_calls": 0,
+      "protected_disclosures": 16,
+      "schedules_expired": 0,
+      "schema_version": 27
+    },
+    "database_running": true,
+    "disk_free_bytes": 153410179072,
+    "live_transport_enabled": false,
+    "observed_at": 1796225015,
+    "restore_proofs": 6,
+    "schema": "kerrco-operating-health/1",
+    "scientific_acceptance_inferred": false,
+    "web": {
+      "healthy": true,
+      "pid": 728370,
+      "port": 8788,
+      "state": "running",
+      "url": "http://127.0.0.1:8788"
+    }
+  },
+  "orders_submitted": 0,
+  "original_rows": {
+    "current_counts": {
+      "calibration_debits": 1,
+      "campaigns": 2,
+      "datasets": 3,
+      "findings": 19,
+      "hypotheses": 2,
+      "reserved": 16,
+      "source_requests": 1,
+      "sources": 1
+    },
+    "original_rows_preserved": {
+      "calibration_debits": 1,
+      "campaigns": 2,
+      "datasets": 3,
+      "findings": 19,
+      "hypotheses": 2,
+      "reserved": 14,
+      "source_requests": 1,
+      "sources": 1
+    },
+    "passed": true
+  },
+  "passed": true,
+  "provider_requests": 0,
+  "response_contents_printed": false,
+  "schema": "stream-recovery-final-preservation/1"
+}

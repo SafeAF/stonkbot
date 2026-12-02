@@ -25,6 +25,18 @@ use std::{
 };
 #[derive(Subcommand)]
 pub enum Command {
+    RecoverPaper {
+        id: String,
+        plan: PathBuf,
+        #[arg(long)]
+        expected_version: i64,
+        #[arg(long)]
+        event_id: String,
+        #[arg(long)]
+        confirm_account: String,
+        #[arg(long)]
+        resume: Option<String>,
+    },
     PollFills {
         id: String,
         after: String,
@@ -380,7 +392,7 @@ struct BundleRoot {
     schema: String,
     artifacts: BTreeMap<String, BundleArtifact>,
 }
-fn verify_loaded(s: &Service, b: &LoadedBundle) -> Result<Value> {
+pub(crate) fn verify_loaded(s: &Service, b: &LoadedBundle) -> Result<Value> {
     b.id().map_err(anyhow::Error::msg)?;
     let bytes = s.store.object(&b.root_digest)?;
     let root: BundleRoot = store::json(&bytes)?;
@@ -503,6 +515,27 @@ fn inspect_ed25519_key(pem: &str) -> Result<()> {
 pub async fn execute(command: Command, s: &Service) -> Result<Value> {
     let store = ExecutionStore::new(s.registry.pool().clone());
     Ok(match command {
+        Command::RecoverPaper {
+            id,
+            plan,
+            expected_version,
+            event_id,
+            confirm_account,
+            resume,
+        } => {
+            crate::paper_recovery::execute(
+                s,
+                crate::paper_recovery::RecoveryArgs {
+                    id,
+                    plan,
+                    expected_version,
+                    event_id,
+                    confirm_account,
+                    resume,
+                },
+            )
+            .await?
+        }
         Command::Kill {
             id,
             event_id,

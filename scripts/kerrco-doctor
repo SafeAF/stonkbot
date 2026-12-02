@@ -25,7 +25,10 @@ SELECT json_build_object(
  'execution_lanes',(SELECT count(*)FROM quant.execution_definitions),
  'execution_killed',(SELECT count(*)FROM quant.execution_heads WHERE snapshot->>'killed'='true'),
  'calibration_runs',(SELECT count(*)FROM quant.evidence_calibration_executions),
- 'protected_disclosures',(SELECT count(*)FROM quant_validation_private.reservations)
+ 'protected_disclosures',(SELECT count(*)FROM quant_validation_private.reservations),
+ 'market_stream_connections',(SELECT count(*)FROM quant.market_stream_attempts),
+ 'market_stream_open_receipts',(SELECT count(*)FROM quant.market_stream_attempts a WHERE NOT EXISTS(SELECT 1 FROM quant.market_stream_endings e WHERE e.attempt_id=a.id)),
+ 'market_stream_frames',(SELECT count(*)FROM quant.market_stream_frames)
 );COMMIT;"""
 def main():
     parser=argparse.ArgumentParser()

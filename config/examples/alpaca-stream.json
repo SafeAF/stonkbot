@@ -1,0 +1,27 @@
+{
+  "schema": "market-stream-plan/1",
+  "feed": "iex",
+  "symbols": ["IEF", "SPY"],
+  "source_reference": "REPLACE with reviewed free-IEX entitlement reference",
+  "attested_at": 0,
+  "license": {
+    "source": "Alpaca IEX",
+    "reference": "REPLACE with reviewed storage and research entitlement",
+    "permitted_use": "REPLACE with the actual permitted local use",
+    "storage_permitted": false,
+    "research_permitted": false,
+    "ai_use_permitted": false,
+    "redistribution_permitted": false,
+    "expires_at": 0
+  },
+  "not_before": 0,
+  "expires_at": 0,
+  "max_connections": 2,
+  "max_wall_seconds": 300,
+  "max_frames": 2000,
+  "max_frame_bytes": 65536,
+  "max_total_bytes": 8388608,
+  "max_observations": 10000,
+  "maximum_idle_seconds": 90,
+  "minimum_interval_seconds": 5
+}

@@ -1,0 +1,22 @@
+{
+  "artifacts_verified": 264,
+  "backup": "pre-v5-20261202",
+  "installed_runners_verified": 8,
+  "isolated_cluster_stopped": true,
+  "live_eligible": false,
+  "method": "two separate fresh databases restored from the same immutable dump; every user table row and sequence state fingerprint compared",
+  "no_tcp": true,
+  "original_runtime_modified": false,
+  "passed": true,
+  "predecessor": "a56b96aee0ed84f4dce4c8b842b4d77c341d6133",
+  "proof_directory": "/home/sam/source/stonkbot/.runtime/protected/private/restore-proofs/pre-v5-20261202-9arg2xhx",
+  "registry_sha256": "435840f155a4db8a016e01ea76bec7a83fa7180a2c46d904ee50828387aae72f",
+  "runtime_roles_imported": false,
+  "schema": "protected-restore-proof/1",
+  "scope": "pre-migration27; no replacement of original authority",
+  "sequences": 3,
+  "socket_auth": "scram-sha-256",
+  "table_fingerprints_sha256": "37217e3f52fbb7996f68088d057b23a89451de9d73382357484385c6fa925b15",
+  "table_rows": 656,
+  "tables": 62
+}

@@ -1,5 +1,8 @@
 # Implementation and qualification status
 
+Current increment: [V5 stream/recovery status](V5_STATUS.md) and
+[V5 verification](V5_VERIFICATION.md). It extends the V4 inventory below.
+
 Current expanded implementation: [all-phase V4 status](V4_STATUS.md), [implementation plan](ALL_PHASES_PLAN.md), [final V4 verification](V4_VERIFICATION.md), and [operating guide](../operations/OPERATING.md). Finite orchestration, optional model adapters, instrument catalogs, synthetic calibration, prospective evidence, source revisions and guarded execution are now implemented. The historical V1–V3 status below is retained; it does not describe the current feature inventory.
 
 Implementation authorized by the user's follow-up on 2026-12-01 after the architecture plan. The original planning-only assignment was completed first; the follow-up authorized local implementation. No remote deployment, provider spending, brokerage activation or capital action followed from it.

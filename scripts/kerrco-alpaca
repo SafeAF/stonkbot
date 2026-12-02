@@ -280,11 +280,14 @@ def stop_child(child):
 
 
 def dispatch(profile, operation, staged, secret_values, timeout):
-    command = "feed-register" if operation == "register" else "feed-acquire"
-    if profile == "protected":
-        argv = [str(ROOT / "scripts/kerrco-protected"), "ingest", command, staged]
+    if operation == "stream":
+        native = ["feed-stream", "capture", staged]
     else:
-        argv = [str(ROOT / "scripts/kerrco-local"), "run", command, staged]
+        native = ["feed-register" if operation == "register" else "feed-acquire", staged]
+    if profile == "protected":
+        argv = [str(ROOT / "scripts/kerrco-protected"), "ingest", *native]
+    else:
+        argv = [str(ROOT / "scripts/kerrco-local"), "run", *native]
     environment = clean_environment(secret_values)
     if profile != "protected":
         environment["KERRCO_PROFILE"] = profile

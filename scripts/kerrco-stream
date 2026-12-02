@@ -1,0 +1,188 @@
+#!/usr/bin/env python3
+"""Explicit lifecycle for one finite IEX recorder. No strategy/order capability.
+Reset removes only a stopped process receipt; all database debits remain spent.
+"""
+import argparse
+import contextlib
+import fcntl
+import hashlib
+import importlib.machinery
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import resource
+import signal
+import subprocess
+import sys
+import time
+
+ROOT=Path(__file__).resolve().parent.parent
+loader=importlib.machinery.SourceFileLoader('stream_literals',str(ROOT/'scripts/kerrco-alpaca'))
+spec=importlib.util.spec_from_loader(loader.name,loader)
+literal=importlib.util.module_from_spec(spec)
+loader.exec_module(literal)
+SafeError=literal.SafeError
+FIELDS={'schema','feed','symbols','source_reference','attested_at','license','not_before','expires_at','max_connections','max_wall_seconds','max_frames','max_frame_bytes','max_total_bytes','max_observations','maximum_idle_seconds','minimum_interval_seconds'}
+
+def plan_body(path):
+    value=literal.read_json(path)
+    literal.reject_credential_fields(value)
+    if not isinstance(value,dict) or set(value)!=FIELDS or value.get('schema')!='market-stream-plan/1' or value.get('feed')!='iex':
+        raise SafeError('Only exact bounded IEX market-stream-plan/1 inputs are accepted')
+    literal.check_license_fields(value['license'])
+    if isinstance(value.get('max_wall_seconds'),bool) or not isinstance(value.get('max_wall_seconds'),int) or not 1<=value['max_wall_seconds']<=3600:
+        raise SafeError('Stream wall-clock allowance must be 1 to 3600 seconds')
+    return literal.canonical(value)
+
+def directory(profile):
+    base=literal.base_dir(profile)/'market-stream'
+    literal.secure_dir(base)
+    return base
+
+def native(profile,args):
+    env=literal.clean_environment()
+    if profile=='protected':argv=[str(ROOT/'scripts/kerrco-protected'),'ingest','feed-stream',*args]
+    else:
+        argv=[str(ROOT/'scripts/kerrco-local'),'run','feed-stream',*args]
+        env['KERRCO_PROFILE']=profile
+    try:
+        result=subprocess.run(argv,env=env,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=30)
+    except (OSError,subprocess.TimeoutExpired):
+        raise SafeError('Native metadata command failed or timed out') from None
+    if result.returncode or len(result.stdout)+len(result.stderr)>literal.MAX_OUTPUT:
+        raise SafeError('Native metadata command rejected; inspect protected runtime without resetting history')
+    try:return json.loads(result.stdout)
+    except ValueError:raise SafeError('Native metadata command returned invalid JSON') from None
+
+def state_read(base):
+    path=base/'process.json'
+    if not path.exists():return None
+    value=literal.read_json(path)
+    if not isinstance(value,dict) or value.get('schema')!='iex-recorder-process/1':raise SafeError('Unrecognized recorder process receipt')
+    return value
+
+def fingerprint(pid):
+    try:
+        path=Path('/proc')/str(pid)
+        if path.stat().st_uid!=os.getuid():return None
+        stat=(path/'stat').read_text()
+        fields=stat[stat.rfind(')')+2:].split()
+        if fields[0]=='Z':return None
+        args=(path/'cmdline').read_bytes().split(b'\0')
+        return {'start_ticks':fields[19],'argv_sha256':hashlib.sha256(b'\0'.join(args)).hexdigest()}
+    except (OSError,ValueError,IndexError):return None
+
+def running(state):
+    if state is None:return False
+    if state.get('pid_namespace')!=os.readlink('/proc/self/ns/pid'):
+        raise SafeError('Recorder PID namespace differs; verify it from the owning host before changing its process receipt')
+    current=fingerprint(state['pid'])
+    if current is None:return False
+    if current!=state['process_identity']:raise SafeError('Recorder PID identity changed; refusing to signal it')
+    return True
+
+def save_state(base,state):
+    literal.atomic_state(base/'process.json',state)
+
+def supervise(args):
+    base=directory(args.profile)
+    # The parent holds this lock until the exact PID/start receipt is durable.
+    # Never race the first state read against the parent's Popen return.
+    fd=os.open(base/'LOCK',os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
+    with os.fdopen(fd,'r+')as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX)
+        state=state_read(base)
+    if state is None or state['pid']!=os.getpid() or state['plan_id']!=args.plan_id:raise SafeError('Supervisor does not match its managed receipt')
+    secrets=literal.credentials(args.credentials_file,os.environ)
+    staged=state['staged']
+    # Check the frozen staged input again before credential-bearing execution.
+    path=ROOT/'.runtime/protected/public/inbox'/Path(staged).name if args.profile=='protected' else Path(staged)
+    body=literal.checked_read(path)
+    if hashlib.sha256(body).hexdigest()!=state['staged_sha256']:raise SafeError('Frozen recorder input changed')
+    literal.exclude_credentials(body,secrets)
+    def interrupt(_signal,_frame):raise KeyboardInterrupt
+    signal.signal(signal.SIGTERM,interrupt)
+    signal.signal(signal.SIGINT,interrupt)
+    # Rootless wrapper output is bounded and redacted by the existing launcher.
+    log=base/(state['staged_sha256']+'-'+str(os.getpid())+'.log')
+    fd=os.open(log,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
+    with os.fdopen(fd,'w')as output,contextlib.redirect_stdout(output),contextlib.redirect_stderr(output):
+        try:return literal.dispatch(args.profile,'stream',staged,secrets,state['timeout_seconds'])
+        except SafeError as error:
+            print('Recorder stopped: '+str(error),file=sys.stderr)
+            return 2
+
+def main(argv=None):
+    os.umask(0o077)
+    try:resource.setrlimit(resource.RLIMIT_CORE,(0,0))
+    except (OSError,ValueError):raise SafeError('Cannot disable credential-process core dumps') from None
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--profile',choices=['protected','dev','test'],default='protected')
+    parser.add_argument('--credentials-file',type=Path,default=Path.home()/'.bashrc')
+    sub=parser.add_subparsers(dest='operation',required=True)
+    sub.add_parser('start').add_argument('input',type=Path)
+    sub.add_parser('status')
+    sub.add_parser('stop')
+    sub.add_parser('reset')
+    sub.add_parser('close').add_argument('attempt')
+    internal=sub.add_parser('_run',help=argparse.SUPPRESS)
+    internal.add_argument('plan_id')
+    args=parser.parse_args(argv)
+    base=directory(args.profile)
+    if args.operation=='_run':return supervise(args)
+    lock_fd=os.open(base/'LOCK',os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
+    with os.fdopen(lock_fd,'r+')as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        state=state_read(base)
+        if args.operation=='start':
+            if running(state):raise SafeError('Recorder already running; stop it before changing the plan')
+            body=plan_body(args.input)
+            # Read and validate locally, without persisting credentials.
+            secrets=literal.credentials(args.credentials_file,os.environ)
+            literal.exclude_credentials(body,secrets)
+            staged=literal.stage(args.profile,body)
+            registration=native(args.profile,['register',staged])
+            plan_id=registration.get('plan_id','')
+            if not re.fullmatch('[0-9a-f]{64}',plan_id):raise SafeError('Native registration identity invalid')
+            child=subprocess.Popen([sys.executable,str(Path(__file__).resolve()),'--profile',args.profile,'--credentials-file',str(args.credentials_file.resolve()),'_run',plan_id],env=literal.clean_environment(),stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True,close_fds=True)
+            identity=None
+            for _ in range(100):
+                identity=fingerprint(child.pid)
+                if identity is not None:break
+                time.sleep(0.01)
+            if identity is None:raise SafeError('Recorder supervisor did not start')
+            state={'schema':'iex-recorder-process/1','pid':child.pid,'pid_namespace':os.readlink('/proc/self/ns/pid'),'process_identity':identity,'plan_id':plan_id,'staged':staged,'staged_sha256':hashlib.sha256(body).hexdigest(),'timeout_seconds':json.loads(body)['max_wall_seconds']+20}
+            save_state(base,state)
+            print(json.dumps({'started':True,'pid':child.pid,'plan_id':plan_id,'orders_submitted':0}))
+            return 0
+        if args.operation=='stop':
+            if running(state):
+                os.kill(state['pid'],signal.SIGINT)
+                for _ in range(100):
+                    if not running(state):break
+                    time.sleep(0.1)
+                if running(state):raise SafeError('Recorder did not stop; receipt retained and no history reset')
+            print(json.dumps({'stopped':True,'durable_history_preserved':True,'unresolved_attempts_require_explicit_close':True}))
+            return 0
+        if args.operation=='reset':
+            if running(state):raise SafeError('Stop the recorder before resetting its process receipt')
+            if state is not None:
+                literal.write_once(base/('process-'+hashlib.sha256(literal.canonical(state)).hexdigest()+'.json'),literal.canonical(state))
+                (base/'process.json').unlink()
+            print(json.dumps({'process_receipt_reset':True,'database_debits_reset':False,'captured_evidence_deleted':False}))
+            return 0
+        if args.operation=='close':
+            if not re.fullmatch('[0-9a-f]{64}',args.attempt):raise SafeError('Exact attempt digest required')
+            print(json.dumps(native(args.profile,['close',args.attempt]),sort_keys=True))
+            return 0
+        result=native(args.profile,['status',state['plan_id']]if state else ['status'])
+        print(json.dumps({'managed_process_running':running(state),'plan_id':state['plan_id']if state else None,'native':result},sort_keys=True))
+        return 0
+
+if __name__=='__main__':
+    try:raise SystemExit(main())
+    except (SafeError,BlockingIOError)as error:
+        print('kerrco-stream: '+str(error),file=sys.stderr)
+        raise SystemExit(2)

@@ -223,7 +223,7 @@ impl Credentials {
         validate_secret(&key)?;
         Ok(Self { key, secret: None })
     }
-    fn reject_reflected_credentials(&self, body: &[u8]) -> Result<()> {
+    pub(crate) fn reject_reflected_credentials(&self, body: &[u8]) -> Result<()> {
         if std::iter::once(self.key.as_str())
             .chain(self.secret.as_deref())
             .any(|value| {

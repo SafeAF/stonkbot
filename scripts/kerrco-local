@@ -44,7 +44,7 @@ CONFIG
 run() {
  case "${1:-}" in
  init-db) "$BIN" --state-dir "$BASE/state" "$@"; psql "$KERRCO_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f config/local-roles.sql >/dev/null ;;
- feed-acquire|feed-register) KERRCO_DATABASE_URL="${KERRCO_DATABASE_URL/kerrco_admin/kerrco_ingest}" "$BIN" --state-dir "$BASE/state" "$@" ;;
+ feed-acquire|feed-register|feed-stream) KERRCO_DATABASE_URL="${KERRCO_DATABASE_URL/kerrco_admin/kerrco_ingest}" "$BIN" --state-dir "$BASE/state" "$@" ;;
  serve) KERRCO_DATABASE_URL="${KERRCO_DATABASE_URL/kerrco_admin/kerrco_web}" "$BIN" --state-dir "$BASE/state" "$@" ;;
  *) KERRCO_DATABASE_URL="${KERRCO_DATABASE_URL/kerrco_admin/kerrco_research}" "$BIN" --state-dir "$BASE/state" "$@" ;;
  esac
