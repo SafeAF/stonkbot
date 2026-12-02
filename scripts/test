@@ -16,8 +16,11 @@ python3 tests/test_knowledge_bounds.py
 python3 tests/test_scientific_bridge.py
 python3 tests/test_evidence_workflow.py
 python3 tests/test_source_recovery.py
+python3 tests/test_observed_workflow.py
 cargo build --workspace --locked --offline
 scripts/engine-fit
+cargo build --locked --offline -p quant-core --example observed_replay
+python3 tests/reference/check_observed_replay.py
 python3 tests/reference/check_statistics.py
 python3 tests/portfolio_reference.py
 python3 tests/test_alpaca_launcher.py

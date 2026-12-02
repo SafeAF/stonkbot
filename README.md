@@ -72,6 +72,11 @@ Open **http://127.0.0.1:8788**. See [protected dashboard operations](docs/operat
 
 ## Research campaigns and operating evidence
 
+The [causal replay increment](docs/implementation/V6_PLAN.md) adds
+[frozen observation-to-strategy replay](docs/implementation/OBSERVED_REPLAY.md)
+with arrival-time revisions, explicit missing-input blockers and immutable
+retrospective results.
+
 The [stream and recovery increment](docs/implementation/V5_PLAN.md) adds a
 [native IEX minute recorder](docs/operations/STREAMING.md), bounded paper fill
 recovery and offline re-normalization of retained source captures. These paths
@@ -110,8 +115,9 @@ or capital activation occur during verification.
 scripts/test
 ```
 
-The [V5 verification](docs/implementation/V5_VERIFICATION.md) records the latest
-stream/recovery checks. The [V4 receipt](docs/implementation/V4_VERIFICATION.md)
+The [V6 verification](docs/implementation/V6_VERIFICATION.md) records the latest
+causal replay checks. The [V5 receipt](docs/implementation/V5_VERIFICATION.md)
+retains its separate stream/recovery checks. The [V4 receipt](docs/implementation/V4_VERIFICATION.md)
 retains its separate real-source operating evidence and preserved-state restores.
 
 This runs formatting, warnings-as-errors linting, Rust tests, real PostgreSQL transaction/recovery tests, actual database-role denial tests, independent NumPy/SciPy checks, an independently calculated multi-instrument replay, HTTP checks, and database-plus-artifact restore proofs. Integration tests require the private local socket; restricted coding sandboxes may need an approved socket-capable invocation. Most checks use the dedicated `test` cluster and disposable databases. The suite also migrates the preserved protected runtime, restarts its dashboard, appends explicitly synthetic confirmation evidence and checks its isolation and backup restoration. It submits no brokerage orders or provider/model requests.

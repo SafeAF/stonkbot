@@ -1,0 +1,28 @@
+{
+  "artifact_files": 286,
+  "backup": "pre-v6-20261202",
+  "installed_runners": 9,
+  "original_runtime_modified": false,
+  "registry_sha256": "09b154c691e3598f83a9791bc4c7a3e78b215273fff182662980565380219767",
+  "restore": {
+    "artifacts_verified": 286,
+    "backup": "pre-v6-20261202",
+    "installed_runners_verified": 9,
+    "isolated_cluster_stopped": true,
+    "live_eligible": false,
+    "method": "two separate fresh databases restored from the same immutable dump; every user table row and sequence state fingerprint compared",
+    "no_tcp": true,
+    "original_runtime_modified": false,
+    "passed": true,
+    "proof_directory": "/home/sam/source/stonkbot/.runtime/protected/private/restore-proofs/pre-v6-20261202-s8_d8c1u",
+    "registry_sha256": "09b154c691e3598f83a9791bc4c7a3e78b215273fff182662980565380219767",
+    "runtime_roles_imported": false,
+    "schema": "protected-restore-proof/1",
+    "sequences": 3,
+    "socket_auth": "scram-sha-256",
+    "table_fingerprints_sha256": "963b8f710c2f503a9ad09d05d5a9d59ac35ee3f500dd4625dce3a3aad7eccaf5",
+    "table_rows": 695,
+    "tables": 66
+  },
+  "schema": "observed-replay-predecessor-restore/1"
+}

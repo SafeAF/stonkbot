@@ -45,7 +45,7 @@ pub struct Plan {
     pub minimum_interval_seconds: u64,
 }
 impl Plan {
-    fn validate(&self, at: i64, capture: bool) -> Result<()> {
+    pub(crate) fn validate(&self, at: i64, capture: bool) -> Result<()> {
         if self.schema != "market-stream-plan/1"
             || self.feed != "iex"
             || self.symbols.is_empty()
@@ -380,58 +380,19 @@ pub async fn execute(command: Command, s: &Service) -> Result<Value> {
             }
             let mut all = Vec::new();
             for (normalized, raw, captured, count, bytes) in registry.normalized(&plan).await? {
-                if !(1..=1024).contains(&count)
-                    || bytes < 0
-                    || bytes > definition.max_frame_bytes as i64
-                {
-                    bail!("stream receipt exceeds frozen replay bounds");
-                }
-                let source = s
-                    .store
-                    .object_with_limit(&raw, definition.max_frame_bytes)?;
-                if source.len() as i64 != bytes {
-                    bail!("stream receipt byte count differs");
-                }
-                let observations: Vec<MinuteObservation> = store::json(
-                    &s.store.object_with_limit(
-                        &normalized,
-                        usize::try_from(count)?
-                            .checked_mul(2048)
-                            .context("stream replay bound overflow")?,
-                    )?,
-                )?;
-                if observations.len() as i64 != count {
-                    bail!("stream receipt observation count differs");
-                }
-                for observation in &observations {
-                    if observation.raw_hash != raw
-                        || observation.captured_at_ns != captured
-                        || !definition.symbols.contains(&observation.symbol)
-                    {
-                        bail!("stream observation receipt binding differs");
-                    }
-                }
-                let _: Value = store::json(&source)?;
-                let points: Vec<Box<RawValue>> = serde_json::from_slice(&source)?;
-                let mut replayed = Vec::new();
-                for point in points {
-                    let value: Value = store::json(point.get().as_bytes())?;
-                    if matches!(value["T"].as_str(), Some("b" | "u")) {
-                        replayed.push(minute::normalize(
-                            &point,
-                            &definition.symbols,
-                            &raw,
-                            captured,
-                        )?);
-                    }
-                }
-                if replayed != observations {
-                    bail!("stream raw-to-normalized replay differs");
-                }
-                all.extend(observations);
+                all.extend(verified_frame(
+                    s,
+                    &definition,
+                    &normalized,
+                    &raw,
+                    captured,
+                    count,
+                    bytes,
+                )?);
             }
             let observations = snapshot_as_of(&all, decision_at_ns).map_err(anyhow::Error::msg)?;
             let count = observations.len();
+            definition.validate(store::now(), false)?;
             let snapshot = json!({"schema":"observed-minute-snapshot/1","plan_id":plan,"decision_at_ns":decision_at_ns,"observations":observations,"known_coverage_gaps":true,"price_adjustment":"unadjusted","historical_dataset_frequency":null,"license":definition.license,"qualified":false,"live_eligible":false});
             let hash = s
                 .store
@@ -441,6 +402,65 @@ pub async fn execute(command: Command, s: &Service) -> Result<Value> {
             )
         }
     }
+}
+
+/// Verify retained raw bytes against their exact receive-time normalization.
+/// Callers must validate current source rights before invoking this reader.
+pub(crate) fn verified_frame(
+    s: &Service,
+    definition: &Plan,
+    normalized: &str,
+    raw: &str,
+    captured: i64,
+    count: i64,
+    bytes: i64,
+) -> Result<Vec<MinuteObservation>> {
+    definition.validate(store::now(), false)?;
+    if !(1..=1024).contains(&count) || bytes < 0 || bytes > definition.max_frame_bytes as i64 {
+        bail!("stream receipt exceeds frozen replay bounds");
+    }
+    let source = s.store.object_with_limit(raw, definition.max_frame_bytes)?;
+    if source.len() as i64 != bytes {
+        bail!("stream receipt byte count differs");
+    }
+    let observations: Vec<MinuteObservation> = store::json(
+        &s.store.object_with_limit(
+            normalized,
+            usize::try_from(count)?
+                .checked_mul(2048)
+                .context("stream replay bound overflow")?,
+        )?,
+    )?;
+    if observations.len() as i64 != count {
+        bail!("stream receipt observation count differs");
+    }
+    for observation in &observations {
+        if observation.raw_hash != raw
+            || observation.captured_at_ns != captured
+            || !definition.symbols.contains(&observation.symbol)
+        {
+            bail!("stream observation receipt binding differs");
+        }
+    }
+    let _: Value = store::json(&source)?;
+    let points: Vec<Box<RawValue>> = serde_json::from_slice(&source)?;
+    let mut replayed = Vec::new();
+    for point in points {
+        let value: Value = store::json(point.get().as_bytes())?;
+        if matches!(value["T"].as_str(), Some("b" | "u")) {
+            replayed.push(minute::normalize(
+                &point,
+                &definition.symbols,
+                raw,
+                captured,
+            )?);
+        }
+    }
+    if replayed != observations {
+        bail!("stream raw-to-normalized replay differs");
+    }
+    definition.validate(store::now(), false)?;
+    Ok(observations)
 }
 
 #[cfg(test)]

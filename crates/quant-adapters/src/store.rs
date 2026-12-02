@@ -115,19 +115,25 @@ pub fn json<T: DeserializeOwned>(bytes: &[u8]) -> Result<T> {
     Ok(serde_json::from_value(v)?)
 }
 pub fn read_bounded(path: &Path) -> Result<Vec<u8>> {
+    read_bounded_limit(path, MAX_BYTES)
+}
+pub fn read_bounded_limit(path: &Path, maximum: u64) -> Result<Vec<u8>> {
+    if maximum == 0 || maximum > MAX_BYTES {
+        bail!("invalid regular-file read bound");
+    }
     let mut f = OpenOptions::new()
         .read(true)
-        .custom_flags(0o400000)
+        .custom_flags(0o400000 | 0o4000) // O_NOFOLLOW | O_NONBLOCK before fstat
         .open(path)?;
     let meta = f.metadata()?;
-    if !meta.is_file() || meta.len() > MAX_BYTES {
+    if !meta.is_file() || meta.len() > maximum {
         bail!("not a bounded regular file")
     };
     let mut b = Vec::new();
     std::io::Read::by_ref(&mut f)
-        .take(MAX_BYTES + 1)
+        .take(maximum + 1)
         .read_to_end(&mut b)?;
-    if b.len() as u64 > MAX_BYTES {
+    if b.len() as u64 > maximum {
         bail!("input exceeds size bound")
     }
     Ok(b)
@@ -521,6 +527,21 @@ fn read_parquet(bytes: &[u8]) -> Result<Vec<Bar>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn request_reader_enforces_explicit_bound_before_allocation_and_denies_symlinks() {
+        let root = std::env::temp_dir().join(format!("kerrco-request-limit-{}", unique()));
+        fs::create_dir(&root).unwrap();
+        let file = root.join("request.json");
+        fs::write(&file, b"12345").unwrap();
+        assert!(read_bounded_limit(&file, 4).is_err());
+        assert_eq!(read_bounded_limit(&file, 5).unwrap(), b"12345");
+        assert!(read_bounded_limit(&file, 0).is_err());
+        let link = root.join("link");
+        std::os::unix::fs::symlink(&file, &link).unwrap();
+        assert!(read_bounded_limit(&link, 5).is_err());
+        assert!(read_bounded_limit(&root, 5).is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
     #[test]
     fn strict_duplicates() {
         assert!(json::<Value>(br#"{"a":1,"a":2}"#).is_err());

@@ -32,6 +32,7 @@ GRANT SELECT ON quant.feed_provider_budgets TO kerrco_ingest;
 GRANT SELECT,INSERT ON quant.market_stream_plans,quant.market_stream_frames,quant.market_stream_endings TO kerrco_ingest;
 GRANT SELECT ON quant.market_stream_attempts TO kerrco_ingest;
 GRANT SELECT ON quant.market_stream_plans,quant.market_stream_attempts,quant.market_stream_frames,quant.market_stream_endings TO kerrco_research;
+GRANT SELECT,INSERT ON quant.observed_replay_plans,quant.observed_replay_results TO kerrco_research;
 GRANT EXECUTE ON FUNCTION quant.reserve_market_stream(text,text) TO kerrco_ingest;
 GRANT EXECUTE ON FUNCTION quant.reserve_feed_request(text,text,bigint) TO kerrco_ingest;
 -- Public acquired-data provenance supports explicit action evidence preparation.

@@ -1,0 +1,307 @@
+    Checking quant-adapters v0.1.0 (/home/sam/source/stonkbot/crates/quant-adapters)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 6.68s
+   Compiling quant-adapters v0.1.0 (/home/sam/source/stonkbot/crates/quant-adapters)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.51s
+     Running unittests src/main.rs (target/debug/deps/kerrco-053c75742ea8fddc)
+
+running 76 tests
+test actions::tests::postgres_action_review_authority_frozen_replay_and_job_receipts ... ignored, requires disposable KERRCO_TEST_DATABASE_URL and migration 12; synthetic data only
+test actions::tests::pay_date_is_conservatively_end_of_local_day_and_respects_dst ... ok
+test alpaca_broker::tests::live_credentials_have_no_paper_alias_fallback ... ok
+test actions::tests::preserves_decimal_lexemes_and_rejects_sub_micro_rounding ... ok
+test credentials::tests::accepts_each_explicit_alias_and_matching_aliases ... ok
+test actions::tests::dividend_retains_exact_amount_and_actual_payment_date ... ok
+test alpaca_broker::tests::quantity_precision_never_uses_binary_floating_point ... ok
+test alpaca_broker::tests::exact_health_snapshot_refuses_fractional_short_and_missing_authority_flags ... ok
+test actions::tests::actual_ex_date_drives_exact_split_not_process_date ... ok
+test credentials::tests::conflicting_aliases_fail_without_exposing_either_value ... ok
+test actions::tests::changed_and_partial_split_identifiers_block ... ok
+test actions::tests::unsupported_due_bill_foreign_currency_and_action_groups_block ... ok
+test action_service::tests::action_contract_refuses_unrelated_or_qualified_inputs ... ok
+test actions::tests::empty_snapshot_does_not_supply_complete_coverage_claim ... ok
+test actions::tests::outside_effective_scope_is_retained_and_unsupported_cannot_be_overridden ... ok
+test actions::tests::conflicting_provider_id_and_wrong_symbol_block ... ok
+test external_sources::tests::deliberate_capture_windows_and_bls_agent_do_not_invent_contacts ... ok
+test external_sources::tests::source_identity_and_budget_fail_closed ... ok
+test external_sources::tests::corrected_source_is_capture_only ... ok
+test external_sources::tests::retained_window_uses_capture_time_but_rights_use_current_time ... ok
+test external_sources::tests::bls_documented_missing_marker_preserves_the_period_without_imputation ... ok
+test feeds::tests::duplicate_json_and_foreign_symbols_are_rejected ... ok
+test feeds::tests::exact_decimal_and_volume_conversion ... ok
+test feeds::tests::calendar_dst_early_close_and_entitlement_bounds ... ok
+test feeds::tests::postgres_offline_acquisition_resume_raw_receipts_and_quotas ... ignored, requires a disposable KERRCO_TEST_DATABASE_URL and migration 5
+test feeds::tests::postgres_offline_global_provider_quota_survives_new_identity_and_direct_reset ... ignored, requires disposable KERRCO_TEST_DATABASE_URL, ingestion role and migration 10
+test feeds::tests::postgres_offline_stale_feed_worker_cannot_checkpoint_or_complete ... ignored, requires a disposable KERRCO_TEST_DATABASE_URL and migration 5
+test feeds::tests::aggregate_volume_must_fit_the_persisted_parquet_bound ... ok
+test alpaca_broker::tests::live_scope_denies_missing_mismatched_expired_or_revoked_authority_before_transport ... ok
+test feeds::tests::endpoints_cannot_be_redirected_by_provider_page ... ok
+test feeds::tests::reflected_credentials_are_discarded_without_values_in_error ... ok
+test feeds::tests::original_raw_price_precision_is_checked_before_floating_conversion ... ok
+test market_stream::minute::tests::exact_lexemes_and_unused_precise_vwap_keep_original_receive_time ... ok
+test market_stream::minute::tests::zero_precision_and_checked_money_overflow_are_denied ... ok
+test market_stream::tests::finite_plan_rejects_paid_feed_bad_bounds_and_expired_rights ... ok
+test market_stream::tests::postgres_stream_websocket_capture_replay_bounds_and_crash_close ... ignored, requires dedicated local PostgreSQL and loopback sockets
+test feeds::tests::request_boundaries_follow_new_york_dst_and_raw_adjustment ... ok
+test market_stream::minute::tests::malformed_unrequested_duplicate_and_wrong_kind_points_are_denied ... ok
+test market_stream::tests::protocol_requires_exact_authentication_and_subscription ... ok
+test orchestration_cli::research_cycle::tests::postgres_research_cycle_preregisters_reuses_and_retains_safe_synthesis ... ignored, requires dedicated kerrco_quant_test PostgreSQL
+test feeds::tests::raw_volume_and_massive_time_are_exact_integral_lexemes ... ok
+test model_adapters::tests::refusal_incomplete_and_tool_calls_are_rejected ... ok
+test orchestration_cli::tests::postgres_ai_sources_require_operator_evidence_and_irreversible_current_approval ... ignored, requires dedicated kerrco_quant_test PostgreSQL with migrations0023/0025 and roles
+test orchestration_cli::tests::postgres_campaign_executes_frozen_trials_deduplicates_and_fences_cancel ... ignored, requires dedicated kerrco_quant_test PostgreSQL
+test model_adapters::tests::license_expiry_ai_denial_and_input_budget_stop_before_transport ... ok
+test orchestration_cli::research_cycle::tests::finite_template_freezes_baseline_and_every_variant_before_outcomes ... ok
+test model_adapters::tests::schema_does_not_grant_tools_or_authority ... ok
+test action_service::tests::frozen_definition_binds_review_coverage_model_and_build ... ok
+test orchestration_cli::research_cycle::tests::confirmation_must_bind_derived_program_and_exact_candidates ... ok
+test model_adapters::tests::loopback_does_not_implicitly_authorize_cloud_models ... ok
+test model_adapters::tests::fixture_is_grounded_and_cannot_invent_sources_spans_or_tools ... ok
+test paper_recovery::tests::postgres_checkpoint_proof_and_committed_fill_restart_are_atomic_and_idempotent ... ignored, requires dedicated local KERRCO_TEST_DATABASE_URL; no provider calls
+test feeds::tests::complete_regular_session_resampling_does_not_fill_missing_bars ... ok
+test store::tests::strict_duplicates ... ok
+test alpaca_broker::tests::native_preflight_blocked_inactive_cash_or_open_order_mismatch_prevents_dispatch ... ok
+test alpaca_broker::tests::finite_fake_poll_recovers_unknown_exact_fill_and_replay_never_debits_twice ... ok
+test validation_cli::tests::private_payload_accepts_bars_and_specs_only ... ok
+test web::tests::host_policy_requires_exact_loopback_authority_and_valid_port ... ok
+test web::tests::hostile_text_is_escaped ... ok
+test web::tests::postgres_program_web_uses_safe_views_and_read_only_actual_role ... ignored, requires dedicated kerrco_quant_test with current migrations and local roles
+test web::tests::portfolio_identity_is_a_single_safe_path_segment_and_money_is_exact ... ok
+test web::tests::program_sections_are_allowlisted_and_hostile_metadata_is_escaped ... ok
+test validation_cli::tests::hourly_closing_stubs_cannot_be_claimed_as_hourly_samples ... ok
+test orchestration_cli::tests::store_scan_denies_symlinks ... ok
+test store::tests::request_reader_enforces_explicit_bound_before_allocation_and_denies_symlinks ... ok
+test paper_recovery::tests::recovery_cli_accepts_only_its_read_reconciliation_contract ... ok
+test alpaca_broker::tests::expired_dispatch_and_cleanup_post_are_denied_before_any_http_send ... ok
+test store::tests::checksum_and_backup ... ok
+test paper_recovery::tests::bounded_timeout_releases_pending_read_and_retains_cash_reservations_and_stop ... ok
+test paper_recovery::tests::partial_cancel_releases_remaining_reservation_only_after_terminal_lookup ... ok
+test paper_recovery::tests::crash_after_committed_fill_before_checkpoint_replays_without_second_cash_debit ... ok
+test paper_recovery::tests::exact_unknown_fills_terminal_relookup_and_restart_preserve_kill_and_cash ... ok
+test paper_recovery::tests::duplicate_foreign_out_of_range_and_invalid_budget_fail_before_new_financial_effects ... ok
+test execution_cli::tests::actual_detached_ed25519_accepts_exact_message_and_rejects_mutation ... ok
+test paper_recovery::tests::forged_scope_and_uncaptured_or_modified_checkpoint_are_denied ... ok
+test paper_recovery::tests::page_budget_is_partial_and_actual_checkpoint_resumes_next_cursor ... ok
+
+test result: ok. 66 passed; 0 failed; 10 ignored; 0 measured; 0 filtered out; finished in 1.46s
+
+     Running unittests src/lib.rs (target/debug/deps/quant_app-2014e17a761334e9)
+
+running 7 tests
+test catalog::tests::postgres_catalog_identity_and_independent_gate_authority ... ignored, requires dedicated KERRCO_TEST_DATABASE_URL
+test evidence::tests::postgres_calibration_freeze_seed_reuse_and_irreversible_run_debit ... ignored, requires dedicated KERRCO_TEST_DATABASE_URL and migration 0015
+test evidence::tests::postgres_evidence_immutability_prospective_cas_and_budget ... ignored, requires dedicated KERRCO_TEST_DATABASE_URL and migration 0015
+test execution::tests::postgres_execution_atomic_portfolio_fences_dedup_and_immutable_history ... ignored, requires dedicated KERRCO_TEST_DATABASE_URL and migrations 0014/0016
+test portfolio::tests::postgres_portfolio_cas_idempotence_immutable_replay ... ignored, requires dedicated KERRCO_TEST_DATABASE_URL and migration 0007
+test execution::tests::signed_and_database_acceptance_expiries_bound_dispatch_deadline ... ok
+test execution::tests::typed_acceptance_objects_cannot_escape_the_exact_canonical_closure ... ok
+
+test result: ok. 2 passed; 0 failed; 5 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/confirmation_postgres.rs (target/debug/deps/confirmation_postgres-ac714ceeaf935ed5)
+
+running 1 test
+test protected_disclosure_identity_alias_crash_cancellation_and_report_fences ... ignored, requires administrative KERRCO_TEST_DATABASE_URL in dedicated disposable test database
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/postgres.rs (target/debug/deps/postgres-d06e97e2490da44c)
+
+running 2 tests
+test expired_job_recovery_and_commit_expiry_are_atomic ... ignored, requires dedicated local PostgreSQL
+test postgres_transactions_fences_immutability_and_budgets ... ignored, requires KERRCO_TEST_DATABASE_URL naming a dedicated kerrco_ database
+
+test result: ok. 0 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/quant_core-6676715e0454db82)
+
+running 97 tests
+test calibration::tests::exact_binomial_reference ... ok
+test calendar::tests::ingestion_and_historical_publication_have_distinct_authority ... ok
+test data::tests::dates ... ok
+test data::tests::lookahead_bar_rejected ... ok
+test calibration::tests::overlap_and_budget_fail_before_execution ... ok
+test catalog::tests::economic_exposure_requires_consistent_dated_evidence ... ok
+test catalog::tests::ticker_reuse_overlap_and_economic_identity_mutation_fail ... ok
+test catalog::tests::futures_metadata_cannot_be_mistaken_for_cash_shares ... ok
+test catalog::tests::ticker_changes_require_dated_identity_and_actual_knowledge ... ok
+test features::tests::excludes_equal_availability_and_checks_gaps ... ok
+test confirmation::tests::invalid_alignment_and_degenerate_samples_cannot_qualify ... ok
+test execution::tests::unknown_leveraged_inverse_future_or_stale_metadata_cannot_enter_cash_lane ... ok
+test data::tests::equivalent_decimal_duplicates_are_deduplicated ... ok
+test calendar::tests::explicit_dst_weekend_and_early_close_grid ... ok
+test features::tests::weighted_typical_price_rounds_once_at_the_final_micro_unit ... ok
+test execution::tests::limits_capital_and_symbols_fail_atomically ... ok
+test governance::tests::evidence_scope_and_dependency_change_proposal_identity ... ok
+test identity::tests::canonical_key_order_and_domains ... ok
+test execution::tests::detached_grant_binding_revocation_and_expiry ... ok
+test ledger::tests::fifo_and_atomic_errors ... ok
+test ledger::tests::exact_decimal_bounds ... ok
+test confirmation::tests::calibration_for_another_or_unidentified_program_cannot_qualify ... ok
+test confirmation::tests::strong_signal_without_reviewed_calibration_stays_inconclusive ... ok
+test ledger::tests::golden ... ok
+test execution::tests::frozen_looks_never_confer_qualification ... ok
+test execution::tests::stale_auth_and_foreign_account_latch_kill ... ok
+test ledger::tests::journal_json_roundtrip_preserves_exact_large_amounts ... ok
+test execution::tests::history_and_stream_cumulative_execution_identity_cannot_double_apply ... ok
+test ledger::tests::split_basis_idempotency_tamper ... ok
+test ledger::tests::ex_date_receivable_survives_sale_without_funding_purchases ... ok
+test ledger::tests::zero_entitlement_is_durable_and_split_preserves_monetary_claim ... ok
+test execution::tests::unknown_send_reservation_survives_restart_and_no_resend ... ok
+test market_stream::tests::late_revisions_never_change_original_availability_or_boundary ... ok
+test market_bars::tests::revision_before_completion_uses_latest_visible_constituent_then_retains_later_version ... ok
+test market_bars::tests::missing_constituent_is_not_imputed_and_late_completion_is_not_backdated ... ok
+test market_stream::tests::incomplete_future_unaligned_and_overflowing_minutes_are_denied ... ok
+test market_stream::tests::snapshots_ignore_valid_future_values_and_reject_visible_equal_time_conflicts ... ok
+test execution::tests::cancel_partial_race_and_fill_dedup_conserve_cash ... ok
+test execution::tests::full_fill_before_ack_can_bind_verified_broker_id_without_financial_mutation ... ok
+test market_bars::tests::bounds_rights_and_time_unit_overflow_fail_without_partial_output ... ok
+test market_bars::tests::equal_time_conflicts_fail_and_exact_duplicate_order_does_not_change_versions ... ok
+test market_bars::tests::exact_five_constituents_create_ohlcv_and_conservative_second_availability ... ok
+test observed_strategy::tests::invalid_schedule_identity_frequency_and_unbounded_timestamps_are_rejected ... ok
+test orchestration::tests::duplicate_names_do_not_create_new_trials ... ok
+test market_bars::tests::session_open_anchor_partial_tail_and_outside_minutes_are_explicit ... ok
+test orchestration::tests::seats_have_no_shell_capital_or_holdout_authority ... ok
+test portfolio::tests::constrained_min_var_and_vol_target_reference ... ok
+test orchestration::tests::schedules_are_finite_and_prices_round_up ... ok
+test orchestration::tests::strict_output_rejects_tools_and_promotion ... ok
+test market_bars::tests::future_volume_overflow_blocks_future_selection_without_poisoning_earlier_versions ... ok
+test portfolio::tests::idempotent_atomic_and_balanced_tampering_rejected ... ok
+test observed_strategy::tests::sparse_timeline_with_large_legal_calendar_is_rejected_before_grid_reconstruction ... ok
+test observed_strategy::tests::exact_second_receipt_is_not_visible_until_the_following_second ... ok
+test portfolio::tests::future_covariance_missing_singular_and_frozen_turnover_fail_closed ... ok
+test portfolio::tests::independent_closed_form_allocator_references ... ok
+test portfolio::tests::claims_stay_with_ex_date_owner_and_splits_conserve_aggregate ... ok
+test portfolio::tests::reservations_cannot_double_spend_or_borrow_sleeve_capital ... ok
+test portfolio::tests::exact_partial_fill_fee_capital_and_house_reference ... ok
+test risk::tests::two_buys_cannot_reserve_same_cash ... ok
+test risk::tests::partial_fill_cancel_race_and_duplicate_conservation ... ok
+test simulation::action_tests::dividend_cannot_relabel_a_simultaneous_pre_ex_close_as_post_ex_nav ... ok
+test portfolio::tests::stale_marks_exposure_overlap_and_pending_buys_stress ... ok
+test observed_strategy::tests::missing_latest_grid_and_gapped_warmup_override_boolean_short_circuit ... ok
+test observed_strategy::tests::later_numerical_block_keeps_the_prior_prefix_and_cannot_reuse_an_obsolete_bar ... ok
+test portfolio::tests::suspended_ownership_ambiguous_order_and_cancel_race ... ok
+test simulation::action_tests::unsupported_fractional_unarchived_adjusted_ambiguous_and_late_actions_fail ... ok
+test portfolio::tests::sell_fees_are_reserved_and_observed_exposure_breach_halts ... ok
+test simulation::action_tests::ordinary_run_keeps_version_two_and_action_digest_separates_fill_identity ... ok
+test simulation::tests::forced_partial_exit_survives_bullish_decisions ... ok
+test simulation::tests::capacity_is_not_reused_until_new_observation ... ok
+test simulation::action_tests::ex_date_buyer_has_no_claim_and_post_horizon_payment_stays_receivable ... ok
+test simulation::action_tests::captured_records_acknowledge_unknown_coverage_and_horizon_payment_is_included ... ok
+test simulation::tests::delayed_observation_is_sorted_without_retrograde_mark ... ok
+test simulation::action_tests::ex_entitlement_survives_sale_and_payment_is_not_early ... ok
+test simulation::tests::no_same_close_and_replay ... ok
+test observed_strategy::tests::session_anchor_strict_capture_and_shared_signal_have_exact_decision_boundaries ... ok
+test portfolio::tests::unsubmitted_only_internal_netting_at_one_observable_price ... ok
+test statistics::tests::multiplicity ... ok
+test statistics::tests::bootstrap_and_bound ... ok
+test simulation::tests::overlap_rejected_at_kernel_boundary ... ok
+test statistics::tests::pbo_enumeration ... ok
+test statistics::tests::shape_reference ... ok
+test strategy::tests::future_is_not_observable ... ok
+test strategy::tests::units_fail_closed ... ok
+test temporal::tests::prospective_unplanned_and_future_looks_rejected ... ok
+test statistics::tests::purge_boundaries ... ok
+test temporal::tests::vintage_strict_before_and_rights ... ok
+test simulation::tests::future_price_cannot_change_earlier_decision ... ok
+test validation::tests::anchored_rolling_gaps_and_partial_folds ... ok
+test temporal::tests::prospective_missing_and_stop_history_remains_degraded ... ok
+test simulation::tests::simultaneous_close_cannot_create_or_cancel_current_open_order ... ok
+test observed_strategy::tests::every_allocation_symbol_needs_observations_and_equal_weight_rounding_is_metadata ... ok
+test simulation::action_tests::split_preserves_exact_basis_and_nav_then_requires_fresh_observations ... ok
+test observed_strategy::tests::appended_revision_and_future_poison_cannot_rewrite_prior_decision_prefix ... ok
+test observed_strategy::tests::next_session_resets_warmup_and_stale_or_failed_signal_emits_no_intent ... ok
+test ledger::tests::generated_conservation ... ok
+test calibration::tests::whole_program_deterministic_and_honest ... ok
+
+test result: ok. 97 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
+
+   Doc-tests quant_app
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests quant_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Compiling quant-adapters v0.1.0 (/home/sam/source/stonkbot/crates/quant-adapters)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 11.88s
+research schema migrated; live capital authorization remains separate
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.20s
+     Running unittests src/main.rs (target/debug/deps/kerrco-053c75742ea8fddc)
+
+running 10 tests
+test actions::tests::postgres_action_review_authority_frozen_replay_and_job_receipts ... ok
+test feeds::tests::postgres_offline_acquisition_resume_raw_receipts_and_quotas ... ok
+test feeds::tests::postgres_offline_global_provider_quota_survives_new_identity_and_direct_reset ... ok
+test feeds::tests::postgres_offline_stale_feed_worker_cannot_checkpoint_or_complete ... ok
+test market_stream::tests::postgres_stream_websocket_capture_replay_bounds_and_crash_close ... ok
+test orchestration_cli::research_cycle::tests::postgres_research_cycle_preregisters_reuses_and_retains_safe_synthesis ... ok
+test orchestration_cli::tests::postgres_ai_sources_require_operator_evidence_and_irreversible_current_approval ... ok
+test orchestration_cli::tests::postgres_campaign_executes_frozen_trials_deduplicates_and_fences_cancel ... ok
+test paper_recovery::tests::postgres_checkpoint_proof_and_committed_fill_restart_are_atomic_and_idempotent ... ok
+test web::tests::postgres_program_web_uses_safe_views_and_read_only_actual_role ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 66 filtered out; finished in 12.35s
+
+     Running unittests src/lib.rs (target/debug/deps/quant_app-2014e17a761334e9)
+
+running 5 tests
+test catalog::tests::postgres_catalog_identity_and_independent_gate_authority ... ok
+test evidence::tests::postgres_calibration_freeze_seed_reuse_and_irreversible_run_debit ... ok
+test evidence::tests::postgres_evidence_immutability_prospective_cas_and_budget ... ok
+test execution::tests::postgres_execution_atomic_portfolio_fences_dedup_and_immutable_history ... ok
+test portfolio::tests::postgres_portfolio_cas_idempotence_immutable_replay ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.55s
+
+     Running tests/confirmation_postgres.rs (target/debug/deps/confirmation_postgres-ac714ceeaf935ed5)
+
+running 1 test
+test protected_disclosure_identity_alias_crash_cancellation_and_report_fences ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.52s
+
+     Running tests/postgres.rs (target/debug/deps/postgres-d06e97e2490da44c)
+
+running 2 tests
+test expired_job_recovery_and_commit_expiry_are_atomic ... ok
+test postgres_transactions_fences_immutability_and_budgets ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+
+     Running unittests src/lib.rs (target/debug/deps/quant_core-6676715e0454db82)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 97 filtered out; finished in 0.00s
+
+   Doc-tests quant_app
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests quant_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+PASS actual database role denials; shared host account remains administrator-capable
+{"schema": "program-permission-probes/1", "actual_connections": 80, "passed": true, "synthetic_only": true, "provider_requests": 0, "orders": 0}
+{"schema": "knowledge-resource-probes/1", "sql_connections": 9, "native_queries": 1, "bounded_long_token_insert": true, "all_four_indexes_bounded": true, "stored_content_unchanged": true, "explicit_search_and_display_truncation": true, "oversized_inserts_denied": 4, "passed": true, "provider_requests": 0}
+{"schema": "scientific-bridge-permission-probes/1", "actual_connections": 279, "negative_or_pending_requests": 67, "held_requests": 18, "outcomes": ["INCONCLUSIVE", "INVALID"], "protected_history_unchanged_by_inspection": true, "passed": true, "synthetic_negative_fixture_only": true, "positive_qualification_created": false, "provider_requests": 0, "orders": 0}
+{"actual_model_calls": 0, "actual_provider_requests": 0, "binomial_endpoints_checked": 8, "broker_orders": 0, "cached_report_reuse_without_new_debit": true, "calibration_artifact": "b42cdc16cb6a2e326314a7df307188f8c488aaa71bd73134a9bda7a0b0d10960", "calibration_outcome": "INCONCLUSIVE_DECLARED_RATES_NOT_ESTABLISHED", "calibration_plan": "558b5f5d19412b945537d920bc7cc48ee811b10f1f00d244600ee278ab93cd1e", "capture_only_history_excluded": true, "database_float_roundtrip_checksum_verified": true, "distinct_preregistered_worlds": 200, "execution_debits": 1, "feature_observations": 3, "fresh_capture_stale_market_event_denied": true, "independently_reviewed": false, "known_world_relabelling_denied": true, "large_tiny_jsonb_roundtrip_verified": true, "live_eligible": false, "monitor_stale_version_denied": true, "monitor_stop_restart_contamination_permanent_degradation": true, "passed": true, "proof_directory": "/home/sam/source/stonkbot/.runtime/test/evidence-workflows/b2047a9341f3442683b6e271dbb2827f", "qualified_for_bounded_research_claim": false, "quarantined_text_excluded": true, "schema": "synthetic-evidence-cli-workflow/1", "strict_vintage_equality_excluded": true}
+{"capture_time_preserved": true, "current_rights_checked_after_cached_success": true, "exact_repeat_retains_same_proof": true, "failure_proofs_retained": 6, "legacy_origin_unverified": true, "next_day_recovery": true, "original_acquisition_history_unchanged": true, "passed": true, "proof_directory": "/home/sam/source/stonkbot/.runtime/test/source-recovery/349ff304b417410f85bf6561f455048a", "provider_requests": 0, "raw_values_printed": false, "schema": "synthetic-retained-source-recovery/1", "source_debits_added_by_recovery": 0, "source_request_history_unchanged": true}
+Traceback (most recent call last):
+  File "/home/sam/source/stonkbot/tests/test_observed_workflow.py", line 250, in <module>
+    expiring_result = run("expiring-first-run", "observed", "run", expiring_id)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/sam/source/stonkbot/tests/test_observed_workflow.py", line 58, in run
+    assert (result.returncode == 0) == allowed, (label, "unexpected synthetic CLI status", str(proof))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ('expiring-first-run', 'unexpected synthetic CLI status', '/home/sam/source/stonkbot/.runtime/test/observed-replay/192a37364028477db7225eec50372e2c')

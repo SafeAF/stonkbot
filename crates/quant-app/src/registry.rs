@@ -31,6 +31,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../../../migrations/research/0025_model_request_authority.sql"),
     include_str!("../../../migrations/research/0026_bounded_knowledge_search.sql"),
     include_str!("../../../migrations/research/0027_market_stream.sql"),
+    include_str!("../../../migrations/research/0028_observed_replay.sql"),
 ];
 #[derive(Clone)]
 pub struct Registry {
